@@ -1,19 +1,24 @@
 package io.github.avery11111102.afly;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.GameMode;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -72,7 +77,8 @@ public class AFly extends JavaPlugin {
     private final Map<UUID, Double> flightSpent = new HashMap<>();
 
     private PlayerData playerData;
-    private ChargeTask task;
+    private ChargeTask chargeTask;
+    private ScheduledTask scheduledTask;
 
     @Override
     public void onEnable() {
@@ -80,20 +86,20 @@ public class AFly extends JavaPlugin {
         lang = new Lang(this);
 
         if (!setupEconomy()) {
-            getLogger().severe("找不到 Vault 經濟服務，AFly 停用。");
+            getComponentLogger().error("找不到 Vault 經濟服務，AFly 停用。");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
 
         Plugin resPlugin = getServer().getPluginManager().getPlugin("Residence");
         if (resPlugin == null) {
-            getLogger().severe("找不到 Residence，AFly 停用。");
+            getComponentLogger().error("找不到 Residence，AFly 停用。");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         residence = new ResidenceHook(resPlugin);
         if (residence.isBroken()) {
-            getLogger().warning("Residence API 反射初始化失敗，領地判斷可能無法運作。");
+            getComponentLogger().warn("Residence API 反射初始化失敗，領地判斷可能無法運作。");
         }
 
         playerData = new PlayerData(this);
@@ -107,12 +113,15 @@ public class AFly extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new FlightListener(this), this);
 
-        getLogger().info("AFly 已啟用。");
+        getComponentLogger().info("AFly 已啟用。");
     }
 
     @Override
     public void onDisable() {
-        if (task != null) task.cancel();
+        if (scheduledTask != null) {
+            scheduledTask.cancel();
+            scheduledTask = null;
+        }
         if (playerData != null) playerData.save();
         flyEnabled.clear();
         wasFlying.clear();
@@ -146,7 +155,7 @@ public class AFly extends JavaPlugin {
             try {
                 chargedModes.add(GameMode.valueOf(s.toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException ignored) {
-                getLogger().warning("config.yml 中未知的遊戲模式：" + s);
+                getComponentLogger().warn("config.yml 中未知的遊戲模式：{}", s);
             }
         }
         if (chargedModes.isEmpty()) {
@@ -158,9 +167,17 @@ public class AFly extends JavaPlugin {
         applyLocalizedConfig(language);
         lang.load(language);
 
-        if (task != null) task.cancel();
-        task = new ChargeTask(this);
-        task.runTaskTimer(this, intervalTicks, intervalTicks);
+        if (scheduledTask != null) {
+            scheduledTask.cancel();
+            scheduledTask = null;
+        }
+        chargeTask = new ChargeTask(this);
+        scheduledTask = getServer().getGlobalRegionScheduler().runAtFixedRate(
+                this,
+                task -> chargeTask.run(),
+                intervalTicks,
+                intervalTicks
+        );
     }
 
     /**
@@ -171,9 +188,9 @@ public class AFly extends JavaPlugin {
      */
     private void applyLocalizedConfig(String language) {
         try {
-            File marker = new File(getDataFolder(), ".config-lang");
-            String current = marker.exists()
-                    ? new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8).trim()
+            Path marker = getDataFolder().toPath().resolve(".config-lang");
+            String current = Files.exists(marker)
+                    ? Files.readString(marker, StandardCharsets.UTF_8).trim()
                     : null;
             // 語言沒變、且設定檔已含最新鍵 → 不需重寫；缺新鍵時也重生以補上預設
             boolean missingKeys = !getConfig().contains("flight-allowed");
@@ -183,7 +200,7 @@ public class AFly extends JavaPlugin {
             InputStream in = getResource(resource);
             if (in == null) {
                 // 無對應語言模板：保留現有 config，僅記錄避免重複嘗試
-                Files.write(marker.toPath(), language.getBytes(StandardCharsets.UTF_8));
+                Files.writeString(marker, language, StandardCharsets.UTF_8);
                 return;
             }
 
@@ -196,9 +213,9 @@ public class AFly extends JavaPlugin {
                 }
             }
             template.save(new File(getDataFolder(), "config.yml"));
-            Files.write(marker.toPath(), language.getBytes(StandardCharsets.UTF_8));
+            Files.writeString(marker, language, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            getLogger().warning("無法切換 config.yml 語言：" + e.getMessage());
+            getComponentLogger().warn("無法切換 config.yml 語言：{}", e.getMessage());
         }
     }
 
@@ -318,6 +335,34 @@ public class AFly extends JavaPlugin {
         if (!worldAllowed(p.getWorld().getName())) return false;
         boolean inRes = residence.getResidence(p.getLocation()) != null;
         return zoneAllowed(inRes);
+    }
+
+    /**
+     * 伺服器端實體碰撞判定：判斷玩家是否處於地面（或液體/攀爬物上）。
+     * 摒棄 MC 26.1+ 已廢棄的客戶端回報方法 Player#isOnGround()。
+     */
+    public boolean isPlayerOnGround(Player player) {
+        if (player.isInWater() || player.isInLava() || player.isClimbing()) {
+            return true;
+        }
+        BoundingBox box = player.getBoundingBox();
+        World world = player.getWorld();
+        double minY = box.getMinY();
+        int minX = (int) Math.floor(box.getMinX());
+        int maxX = (int) Math.floor(box.getMaxX());
+        int minZ = (int) Math.floor(box.getMinZ());
+        int maxZ = (int) Math.floor(box.getMaxZ());
+        int checkY = (int) Math.floor(minY - 0.1);
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                Block b = world.getBlockAt(x, checkY, z);
+                if (!b.isPassable()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 可用語言清單：內建 en/zh_TW + 玩家自行新增於 lang/ 的 *.yml。 */

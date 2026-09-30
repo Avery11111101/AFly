@@ -4,8 +4,8 @@
 
 📥 **前往 [Modrinth](https://modrinth.com/plugin/afly) 下載**
 
-> ✅ **目前支援的 Minecraft 版本：26.1.2 · 26.2**（Paper，伺服器需 Java 25）
-> 編譯依據 `paper-api 26.1.2.build.72-stable`；亦相容 Paper 26.2（alpha）與其分支（Purpur 等）。
+> ✅ **目前支援的 Minecraft 版本：26.3**（Paper，伺服器需 Java 25）
+> 編譯依據 `paper-api 26.3.build.140-beta`；相容 Paper 26.3 與其分支（Purpur 等）。
 
 > 一個輕量的 **Paper 插件**：玩家飛行時依所在位置每秒扣款，[Residence](https://github.com/Zrips/Residence) 領地內外費率不同。名稱取自指令 `/afly`。
 
@@ -39,7 +39,7 @@
 
 | 類型 | 名稱 | 備註 |
 | --- | --- | --- |
-| 伺服器核心 | **Paper 26.1.2+**（亦支援 26.2） | 或其分支（Purpur 等），需 Java 25 執行環境 |
+| 伺服器核心 | **Paper 26.3+** | 或其分支（Purpur 等），需 Java 25 執行環境 |
 | 插件 | **Vault** | 經濟系統橋接 |
 | 插件 | 任一經濟插件（EssentialsX / CMI…） | 提供金錢來源 |
 | 插件 | **Residence** | 領地外掛 |
@@ -50,7 +50,7 @@
 
 ### 方式 A — 使用發佈的 JAR（建議）
 
-1. **準備伺服器。** 執行 **Paper 26.1.2+**（或 26.2），將必要插件放入 `plugins/`：
+1. **準備伺服器。** 執行 **Paper 26.3+**，將必要插件放入 `plugins/`：
    - [Vault](https://github.com/MilkBowl/Vault/releases)
    - 一個經濟插件，例如 [EssentialsX](https://essentialsx.net/downloads.html)
    - [Residence](https://github.com/Zrips/Residence/releases)
@@ -133,6 +133,15 @@ actionbar-show-balance: true
 ---
 
 ## 📝 更新日誌
+
+### v1.6.0-beta1
+- **全面適配 MC 26.3 與現代化 Paper API 語法**：
+  - Paper API 依賴升級至 `26.3.build.140-beta`，外掛 `api-version` 升至 `'26.3'`。
+  - 摒棄舊式 `BukkitRunnable`，排程全面採用 Paper 現代 `GlobalRegionScheduler` / `ScheduledTask` 架構。
+  - 徹底移除已廢棄的客戶端 `Player#isOnGround()` 方法，改以伺服器端邊界盒與不可穿透方塊碰撞檢測（`isPlayerOnGround`），無任何廢棄警告。
+  - 日誌輸出全面替換為原生 `ComponentLogger`（SLF4J + Adventure）。
+  - 訊息系統引入 Adventure `MiniMessage` 原生標籤解析，並維持傳統 `&` 色碼雙向相容。
+  - 全面採用現代 Java 25 NIO `Files.readString` / `Files.writeString` 與 `Path` 處理檔案。
 
 ### v1.5.1
 - **管理員指令**：新增 `/afly check [玩家]` 指令供查詢目前正在飛行的玩家；新增 `/afly adminnotify on|off` 讓管理員可以切換是否接收玩家更改飛行模式的即時通知。

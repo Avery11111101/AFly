@@ -1,7 +1,7 @@
 name: AFly
 version: ${project.version}
 main: io.github.avery11111102.afly.AFly
-api-version: '26.1'
+api-version: '26.3'
 authors: [avery11111102, Avery11111101]
 description: Residence-based pay-to-fly. Charges players per second while flying, with different rates inside/outside Residence regions.
 depend: [Vault, Residence]

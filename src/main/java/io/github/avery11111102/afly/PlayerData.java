@@ -5,6 +5,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 /**
@@ -16,21 +18,25 @@ import java.util.UUID;
 public class PlayerData {
 
     private final AFly plugin;
+    private final Path filePath;
     private final File file;
     private FileConfiguration data;
 
     public PlayerData(AFly plugin) {
         this.plugin = plugin;
-        this.file = new File(plugin.getDataFolder(), "playerdata.yml");
+        this.filePath = plugin.getDataFolder().toPath().resolve("playerdata.yml");
+        this.file = filePath.toFile();
     }
 
     public void load() {
-        if (!file.exists()) {
+        if (Files.notExists(filePath)) {
             try {
-                file.getParentFile().mkdirs();
-                file.createNewFile();
+                if (filePath.getParent() != null) {
+                    Files.createDirectories(filePath.getParent());
+                }
+                Files.createFile(filePath);
             } catch (IOException e) {
-                plugin.getLogger().warning("無法建立 playerdata.yml：" + e.getMessage());
+                plugin.getComponentLogger().warn("無法建立 playerdata.yml: {}", e.getMessage());
             }
         }
         data = YamlConfiguration.loadConfiguration(file);
@@ -40,7 +46,7 @@ public class PlayerData {
         try {
             data.save(file);
         } catch (IOException e) {
-            plugin.getLogger().warning("無法儲存 playerdata.yml：" + e.getMessage());
+            plugin.getComponentLogger().warn("無法儲存 playerdata.yml: {}", e.getMessage());
         }
     }
 

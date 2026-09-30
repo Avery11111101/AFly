@@ -1,6 +1,7 @@
 package io.github.avery11111102.afly;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -15,11 +16,12 @@ import java.util.Map;
 
 /**
  * 載入並提供語言檔（lang/<language>.yml）的訊息。
- * 顏色代碼使用 '&'，透過 Adventure 的 LegacyComponentSerializer 轉成 Component。
+ * 支援 Adventure MiniMessage 原生標籤（MC 26.x 現代語法）及傳統 '&' 色碼相容。
  */
 public class Lang {
 
     private final AFly plugin;
+    private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private final LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
     private FileConfiguration messages;
 
@@ -34,7 +36,7 @@ public class Lang {
 
         File file = new File(plugin.getDataFolder(), "lang/" + language + ".yml");
         if (!file.exists()) {
-            plugin.getLogger().warning("找不到語言檔 lang/" + language + ".yml，改用 en。");
+            plugin.getComponentLogger().warn("找不到語言檔 lang/{}.yml，改用 en。", language);
             file = new File(plugin.getDataFolder(), "lang/en.yml");
         }
         messages = YamlConfiguration.loadConfiguration(file);
@@ -63,9 +65,22 @@ public class Lang {
         return s;
     }
 
+    private Component parse(String text) {
+        if (text == null || text.isEmpty()) return Component.empty();
+        // 若包含 MiniMessage 標籤（如 <green>, <red>, <hover:...> 等）則優先以 MiniMessage 解析
+        if (text.contains("<") && text.contains(">")) {
+            try {
+                return miniMessage.deserialize(text);
+            } catch (Exception ignored) {
+                // 若解析有未閉合標籤等異常，降級回傳統解析器
+            }
+        }
+        return legacy.deserialize(text);
+    }
+
     public Component component(String key, Map<String, String> placeholders) {
         String s = messages.getString(key, key);
-        return legacy.deserialize(apply(s, placeholders));
+        return parse(apply(s, placeholders));
     }
 
     public Component component(String key) {
@@ -80,7 +95,7 @@ public class Lang {
     public List<Component> componentList(String key, Map<String, String> placeholders) {
         List<Component> out = new ArrayList<>();
         for (String line : messages.getStringList(key)) {
-            out.add(legacy.deserialize(apply(line, placeholders)));
+            out.add(parse(apply(line, placeholders)));
         }
         return out;
     }

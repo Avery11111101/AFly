@@ -30,10 +30,7 @@ public class FlightListener implements Listener {
         this.plugin = plugin;
     }
 
-    // isOnGround() 在 26.1 後標記廢棄；本檔僅用於「跨界搶回飛行」時判斷玩家是否在半空（避免地面誤觸發 setFlying），
-    // 客戶端視角即可接受，故抑制警告。
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    @SuppressWarnings("deprecation")
     public void onMove(PlayerMoveEvent event) {
         // 只在「跨越方塊」時處理，降低開銷（26.x 起 getTo() 已 @NotNull）
         if (event.getFrom().getBlockX() == event.getTo().getBlockX()
@@ -74,7 +71,7 @@ public class FlightListener implements Listener {
         // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）
         if (plugin.keepFlyingAcrossRegions()) {
             if (!p.getAllowFlight()) p.setAllowFlight(true);
-            if (!p.isFlying() && !p.isOnGround()) p.setFlying(true);
+            if (!p.isFlying() && !plugin.isPlayerOnGround(p)) p.setFlying(true);
         }
     }
 

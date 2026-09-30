@@ -1,7 +1,6 @@
 package io.github.avery11111102.afly;
 
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -16,7 +15,7 @@ import java.util.UUID;
  *   OTHER (1) = 別人的領地        → 以荒野費率計費（cost-wild）
  *   WILD  (2) = 荒野（無領地）     → 荒野費率（cost-wild）
  */
-public class ChargeTask extends BukkitRunnable {
+public class ChargeTask implements Runnable {
 
     private static final int ZONE_OWN = 0;
     private static final int ZONE_OTHER = 1;
@@ -28,11 +27,7 @@ public class ChargeTask extends BukkitRunnable {
         this.plugin = plugin;
     }
 
-    // isOnGround() 在 Paper 26.1 標記廢棄（取自客戶端、可被偽造）。
-    // 本插件用它判斷「飛行被放下時是否還在半空」以決定是否套用一次性摔落保護；
-    // 此情境下客戶端視角正是我們需要的，故抑制廢棄警告。
     @Override
-    @SuppressWarnings("deprecation")
     public void run() {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             UUID id = p.getUniqueId();
@@ -45,7 +40,7 @@ public class ChargeTask extends BukkitRunnable {
 
             // 飛行結束偵測：剛剛還在收費飛行、現在停了 → 顯示明細
             if (plugin.wasFlying().contains(id) && !p.isFlying()) {
-                boolean midAir = !p.isOnGround();
+                boolean midAir = !plugin.isPlayerOnGround(p);
                 plugin.endFlight(p);
                 // 半空中被放下、且不是玩家自願停飛 → 視為系統造成的墜落，免摔傷
                 if (midAir && !plugin.recentlyStoppedIntentionally(id)) {
