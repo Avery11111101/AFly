@@ -76,6 +76,8 @@ help:
   - "  &7/afly adminnotify on|off &8- &f開關玩家飛行切換通知 &8(管理員)"
   - "  &7/afly lang <語言> &8- &f設定伺服器語言 &8(管理員)"
   - "  &7/afly reload &8- &f重新載入設定與語言 &8(管理員)"
+  - "  &7/afly update [check|download] &8- &f雙軌自動更新檢查與下載 &8(管理員)"
+  - "  &7/afly version &8- &f查看版本資訊與線上更新日誌"
   - "  &7/afly help &8- &f顯示本說明"
   - "  &f費率：領地內 &a{cost_res}&f/秒、荒野 &c{cost_wild}&f/秒"
   - "&8&m-------------------------------"

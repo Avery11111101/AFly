@@ -44,3 +44,18 @@ flight-allowed:
 # 摔落傷害：系統造成的墜落（禁飛區、沒錢、領地邊界）會免傷；
 # 但若玩家開著飛行卻自願往下跳、沒按兩下起飛，仍照常受到摔落傷害。
 keep-flying-across-regions: true
+
+# ============================================================
+#  GitHub Releases 自動更新設定 (方案 C 雙軌更新制)
+# ============================================================
+updater:
+  # 伺服器啟動時是否自動檢查更新（預設關閉）
+  check-on-startup: false
+  # 發現新版本時是否自動下載至 plugins/（預設關閉，需重啟伺服器生效）
+  auto-download: false
+  # 管理員（具備 afly.admin 權限）進服時，是否發送新版本通知提示
+  notify-admin-on-join: true
+  # GitHub 專案倉庫名稱
+  repo: "Avery11111101/AFly"
+  # 自動更新偏好通道: RELEASE (正式穩定版) 或 BETA (搶先測試版)
+  channel: RELEASE

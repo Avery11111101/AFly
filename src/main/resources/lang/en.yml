@@ -76,6 +76,8 @@ help:
   - "  &7/afly adminnotify on|off &8- &fToggle flight toggle alerts &8(admin)"
   - "  &7/afly lang <language> &8- &fSet server language &8(admin)"
   - "  &7/afly reload &8- &fReload config & language &8(admin)"
+  - "  &7/afly update [check|download] &8- &fDual-track update check & download &8(admin)"
+  - "  &7/afly version &8- &fShow version details & online release notes"
   - "  &7/afly help &8- &fShow this help"
   - "  &fRates: residence &a{cost_res}&f/sec, wilderness &c{cost_wild}&f/sec"
   - "&8&m-------------------------------"

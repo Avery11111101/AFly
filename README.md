@@ -116,6 +116,8 @@ Everything lives under `/afly` (sub-commands tab-complete):
 | `/afly summary [on\|off]` | everyone | Toggle your end-of-flight summary (per player) |
 | `/afly notify [on\|off]` | everyone | Toggle alerts for flights in *your* residences (per land owner) |
 | `/afly help` | everyone | Show the help menu |
+| `/afly update [check\|download]` | `afly.admin` | Dual-track GitHub Releases update check & download |
+| `/afly version` | everyone | View version info and online release notes |
 | `/afly lang <language>` | `afly.admin` | Switch the server language (config + messages) in-game |
 | `/afly reload` | `afly.admin` | Reload config & language files |
 
@@ -128,11 +130,21 @@ Everything lives under `/afly` (sub-commands tab-complete):
 | Node | Default | Meaning |
 | --- | --- | --- |
 | `fly.charge.bypass` | op | Fly without being charged |
-| `afly.admin` | op | Use `/afly reload` |
+| `afly.admin` | op | Use `/afly reload`, `/afly lang`, and `/afly update` |
 
 ---
 
 ## 📝 Changelog
+
+### v1.6.0-beta2
+- **Dual-Track GitHub Releases Auto-Update Mechanism**:
+  - Introduced `io.github.avery11111102.afly.update` package with `UpdateService` and `UpdateListener`.
+  - Added dual-track release support (Official Stable 🌟 vs. Early Beta 🧪) via GitHub API.
+  - Added `/afly update [check|download [release|beta]]` and `/afly version` / `/afly ver` commands.
+  - Implemented safe in-place JAR replacement with Windows JVM file-lock handling (`deleteOnExit` / `plugins/update/`).
+  - Added delayed admin join notifications (40 ticks) for new updates.
+  - Added 3-minute TTL cache and re-entrancy locks to prevent API rate limiting.
+  - Added JUnit 5 automated unit testing for SemVer comparisons and Markdown formatting.
 
 ### v1.6.0-beta1
 - **MC 26.3 support & Modern Paper API modernization**:

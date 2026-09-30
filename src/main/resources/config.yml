@@ -46,3 +46,18 @@ flight-allowed:
 # are protected; a player who has flight on but chooses to fall without flying
 # still takes normal fall damage.
 keep-flying-across-regions: true
+
+# ============================================================
+#  GitHub Releases Auto-Update (Dual-Track: Official & Beta)
+# ============================================================
+updater:
+  # Check for updates when the server starts (default: false)
+  check-on-startup: false
+  # Automatically download new updates to plugins/ in the background (default: false)
+  auto-download: false
+  # Notify administrators (with afly.admin permission) upon joining if an update is found
+  notify-admin-on-join: true
+  # GitHub repository
+  repo: "Avery11111101/AFly"
+  # Preferred update channel: RELEASE (Stable) or BETA (Pre-release)
+  channel: RELEASE

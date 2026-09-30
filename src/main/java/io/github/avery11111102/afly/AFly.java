@@ -1,5 +1,7 @@
 package io.github.avery11111102.afly;
 
+import io.github.avery11111102.afly.update.UpdateListener;
+import io.github.avery11111102.afly.update.UpdateService;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.GameMode;
@@ -42,6 +44,7 @@ public class AFly extends JavaPlugin {
     private Economy economy;
     private ResidenceHook residence;
     private Lang lang;
+    private UpdateService updateService;
 
     // 設定值
     private long intervalTicks;
@@ -112,6 +115,10 @@ public class AFly extends JavaPlugin {
         getCommand("afly").setTabCompleter(cmd);
 
         getServer().getPluginManager().registerEvents(new FlightListener(this), this);
+
+        updateService = new UpdateService(this);
+        getServer().getPluginManager().registerEvents(new UpdateListener(this, updateService), this);
+        updateService.handleStartupCheck();
 
         getComponentLogger().info("AFly 已啟用。");
     }
@@ -193,7 +200,7 @@ public class AFly extends JavaPlugin {
                     ? Files.readString(marker, StandardCharsets.UTF_8).trim()
                     : null;
             // 語言沒變、且設定檔已含最新鍵 → 不需重寫；缺新鍵時也重生以補上預設
-            boolean missingKeys = !getConfig().contains("flight-allowed");
+            boolean missingKeys = !getConfig().contains("flight-allowed") || !getConfig().contains("updater");
             if (language.equals(current) && !missingKeys) return;
 
             String resource = language.equalsIgnoreCase("en") ? "config.yml" : "config_" + language + ".yml";
@@ -394,4 +401,6 @@ public class AFly extends JavaPlugin {
     public Set<UUID> flyEnabled() { return flyEnabled; }
     public Set<UUID> wasFlying() { return wasFlying; }
     public Map<UUID, String> lastZone() { return lastZone; }
+    public File getPluginFile() { return getFile(); }
+    public UpdateService updateService() { return updateService; }
 }

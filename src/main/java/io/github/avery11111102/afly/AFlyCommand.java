@@ -61,6 +61,11 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
                 plugin.setLanguage(args[1]);
                 sender.sendMessage(plugin.lang().component("lang-changed", Map.of("lang", args[1])));
             }
+            case "update" -> {
+                if (notAdmin(sender)) break;
+                handleUpdate(sender, args);
+            }
+            case "version", "ver" -> plugin.updateService().fetchVersionInfo(sender);
             default -> sender.sendMessage(plugin.lang().component("unknown-arg", Map.of("arg", sub)));
         }
         return true;
@@ -190,6 +195,19 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleUpdate(CommandSender sender, String[] args) {
+        if (args.length == 1 || args[1].equalsIgnoreCase("check")) {
+            plugin.updateService().checkForUpdates(true, sender, null);
+            return;
+        }
+        if (args[1].equalsIgnoreCase("download")) {
+            String channel = (args.length >= 3) ? args[2] : null;
+            plugin.updateService().downloadUpdate(channel, sender, null);
+            return;
+        }
+        sender.sendMessage("§c用法: /afly update [check|download [release|beta]]");
+    }
+
     private Map<String, String> ratePlaceholders() {
         return Map.of(
                 "cost_res", plugin.fmt(plugin.costRes()),
@@ -200,12 +218,13 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            List<String> opts = new ArrayList<>(Arrays.asList("on", "off", "info", "help", "summary", "notify"));
+            List<String> opts = new ArrayList<>(Arrays.asList("on", "off", "info", "help", "summary", "notify", "version"));
             if (sender.hasPermission(AFly.ADMIN_PERM)) {
                 opts.add("check");
                 opts.add("adminnotify");
                 opts.add("reload");
                 opts.add("lang");
+                opts.add("update");
             }
             return filter(opts, args[0]);
         }
@@ -219,6 +238,16 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
             }
             if (first.equals("lang") && sender.hasPermission(AFly.ADMIN_PERM)) {
                 return filter(plugin.availableLanguages(), args[1]);
+            }
+            if (first.equals("update") && sender.hasPermission(AFly.ADMIN_PERM)) {
+                return filter(Arrays.asList("check", "download"), args[1]);
+            }
+        }
+        if (args.length == 3) {
+            String first = args[0].toLowerCase(Locale.ROOT);
+            String second = args[1].toLowerCase(Locale.ROOT);
+            if (first.equals("update") && second.equals("download") && sender.hasPermission(AFly.ADMIN_PERM)) {
+                return filter(Arrays.asList("release", "beta"), args[2]);
             }
         }
         return Collections.emptyList();
