@@ -4,8 +4,8 @@
 
 📥 **Download on [Modrinth](https://modrinth.com/plugin/afly)**
 
-> ✅ **Supported Minecraft versions: 26.3** (Paper, Java 25 runtime)
-> Built against `paper-api 26.3.build.140-beta`; works on Paper 26.3 and forks (Purpur etc.).
+> ✅ **Supported Minecraft versions: 26.1 - 26.3** (Paper, Java 25 runtime)
+> Built against `paper-api 26.3.build.140-beta` with `api-version: 26.1`; works on Paper 26.1, 26.2, 26.3 and forks (Purpur etc.).
 
 > A lightweight **Paper plugin** that charges players money per second while flying, with different rates inside vs. outside [Residence](https://github.com/Zrips/Residence) regions. Named after its command, `/afly`.
 
@@ -39,7 +39,7 @@ Players run `/afly on` to enable paid flight; once they double-tap space to take
 
 | Type | Name | Notes |
 | --- | --- | --- |
-| Server | **Paper 26.3+** | or a fork (Purpur, etc.) — Java 25 runtime |
+| Server | **Paper 26.1+** | or a fork (Purpur, etc.) — Java 25 runtime |
 | Plugin | **Vault** | economy bridge |
 | Plugin | An economy plugin (EssentialsX, CMI, …) | provides the actual money |
 | Plugin | **Residence** | land-claim plugin |
@@ -50,7 +50,7 @@ Players run `/afly on` to enable paid flight; once they double-tap space to take
 
 ### Option A — Use the released JAR (recommended)
 
-1. **Prepare the server.** Run **Paper 26.3+**. Install the required plugins into `plugins/`:
+1. **Prepare the server.** Run **Paper 26.1+**. Install the required plugins into `plugins/`:
    - [Vault](https://github.com/MilkBowl/Vault/releases)
    - An economy plugin, e.g. [EssentialsX](https://essentialsx.net/downloads.html) (`EssentialsX.jar` + `EssentialsXSpawn` optional)
    - [Residence](https://github.com/Zrips/Residence/releases)
@@ -135,6 +135,11 @@ Everything lives under `/afly` (sub-commands tab-complete):
 ---
 
 ## 📝 Changelog
+
+### v1.6.0-beta3
+- **MC 26.x Full Backward Compatibility**:
+  - Adjusted `api-version` in `plugin.yml` from `26.3` to `26.1`, allowing servers on Paper 26.1, 26.2, and 26.3 to load the plugin without `Unsupported API version` rejection.
+  - Retained Java 25 runtime optimizations and modern Folia/Paper schedulers, ensuring seamless execution across all 26.x server environments.
 
 ### v1.6.0-beta2
 - **Dual-Track GitHub Releases Auto-Update Mechanism**:

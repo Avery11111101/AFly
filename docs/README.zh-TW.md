@@ -4,8 +4,8 @@
 
 📥 **前往 [Modrinth](https://modrinth.com/plugin/afly) 下載**
 
-> ✅ **目前支援的 Minecraft 版本：26.3**（Paper，伺服器需 Java 25）
-> 編譯依據 `paper-api 26.3.build.140-beta`；相容 Paper 26.3 與其分支（Purpur 等）。
+> ✅ **目前支援的 Minecraft 版本：26.1 - 26.3**（Paper，伺服器需 Java 25）
+> 編譯依據 `paper-api 26.3.build.140-beta`（`api-version: 26.1`）；相容 Paper 26.1、26.2、26.3 與其分支（Purpur 等）。
 
 > 一個輕量的 **Paper 插件**：玩家飛行時依所在位置每秒扣款，[Residence](https://github.com/Zrips/Residence) 領地內外費率不同。名稱取自指令 `/afly`。
 
@@ -39,7 +39,7 @@
 
 | 類型 | 名稱 | 備註 |
 | --- | --- | --- |
-| 伺服器核心 | **Paper 26.3+** | 或其分支（Purpur 等），需 Java 25 執行環境 |
+| 伺服器核心 | **Paper 26.1+** | 或其分支（Purpur 等），需 Java 25 執行環境 |
 | 插件 | **Vault** | 經濟系統橋接 |
 | 插件 | 任一經濟插件（EssentialsX / CMI…） | 提供金錢來源 |
 | 插件 | **Residence** | 領地外掛 |
@@ -50,7 +50,7 @@
 
 ### 方式 A — 使用發佈的 JAR（建議）
 
-1. **準備伺服器。** 執行 **Paper 26.3+**，將必要插件放入 `plugins/`：
+1. **準備伺服器。** 執行 **Paper 26.1+**，將必要插件放入 `plugins/`：
    - [Vault](https://github.com/MilkBowl/Vault/releases)
    - 一個經濟插件，例如 [EssentialsX](https://essentialsx.net/downloads.html)
    - [Residence](https://github.com/Zrips/Residence/releases)
@@ -133,6 +133,20 @@ actionbar-show-balance: true
 ---
 
 ## 📝 更新日誌
+
+### v1.6.0-beta3
+- **MC 26.x 全系列向下相容修正**：
+  - 將 `plugin.yml` 的 `api-version` 由 `26.3` 調回 `26.1`，解決 26.1 / 26.2 伺服器因核心版本較低而拋出 `Unsupported API version` / `That file is not a valid plugin.` 的載入失敗問題。
+  - 維持 Java 25 現代化執行期優化與 Paper 現代多分區排程，確保在 26.1、26.2、26.3 全版本皆能完美載入與執行。
+
+### v1.6.0-beta2
+- **雙軌 GitHub Releases 自動更新機制**：
+  - 引進 `io.github.avery11111102.afly.update` 套件（含 `UpdateService` 與 `UpdateListener`）。
+  - 支援雙軌發布機制（正式穩定版 🌟 與 搶先測試版 🧪）。
+  - 新增 `/afly update [check|download [release|beta]]` 與 `/afly version` / `/afly ver` 指令。
+  - 實作安全熱替換機制與 Windows JVM 檔案鎖處理（`deleteOnExit` / `plugins/update/`）。
+  - 管理員進服時延遲 40 ticks 自動推播更新通知，並設置 3 分鐘 TTL 快取防頻繁請求。
+  - 新增 JUnit 5 自動化測試以保證 SemVer 版本比對正確性。
 
 ### v1.6.0-beta1
 - **全面適配 MC 26.3 與現代化 Paper API 語法**：
