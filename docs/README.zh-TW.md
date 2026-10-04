@@ -92,9 +92,10 @@ charged-gamemodes:       # 哪些遊戲模式會被收費
   - ADVENTURE
 notify-owner: true       # 在他人領地飛行時是否通知地主
 actionbar-show-balance: true
+vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = 領地上空仍算領地內；false = 嚴格 3D 邊界）
 ```
 
-> 改完執行 `/afly reload` 即可生效，免重啟。
+> 改完執行 `/afly reload` 即可生效，免重啟。若有新版本設定項目，設定檔會自動無縫升級補齊。
 
 `config.yml` 預設是**英文**。把 `language` 改成 `zh_TW` 再執行 `/afly reload`，`config.yml` 的註解也會跟著換成該語言（你的設定值會保留）。只要該語言有內建的 `config_<language>.yml` 模板即可運作。
 

@@ -92,9 +92,10 @@ charged-gamemodes:       # which game modes are charged
   - ADVENTURE
 notify-owner: true       # notify a region's owner when someone flies inside it
 actionbar-show-balance: true
+vertical-column-check: false  # true = airborne above residence counts as inside; false = strict 3D bounds
 ```
 
-> After editing, run `/afly reload` — no server restart needed.
+> After editing, run `/afly reload` — no server restart needed. Configuration files are automatically upgraded if new settings are introduced.
 
 `config.yml` ships in **English**. Set `language: zh_TW` and run `/afly reload` — the comments in `config.yml` also switch to that language (your values are preserved). This works for any language that has a bundled `config_<language>.yml` template.
 

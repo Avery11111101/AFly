@@ -58,6 +58,7 @@ public class AFly extends JavaPlugin {
     private final Set<String> allowedWorlds = new HashSet<>();
     private boolean allowInsideResidence;
     private boolean allowOutsideResidence;
+    private boolean verticalColumnCheck;
     private boolean keepFlyingAcrossRegions;
 
     // 目前因「禁飛區」被擋下飛行的玩家（用於去重提示 + 回到可飛區自動恢復）
@@ -100,9 +101,11 @@ public class AFly extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        residence = new ResidenceHook(resPlugin);
+        residence = new ResidenceHook(this, resPlugin);
         if (residence.isBroken()) {
             getComponentLogger().warn("Residence API 反射初始化失敗，領地判斷可能無法運作。");
+        } else {
+            getComponentLogger().info("已成功連結 Residence API（解析途徑：{}）。", residence.getHookStrategy());
         }
 
         playerData = new PlayerData(this);
@@ -152,9 +155,12 @@ public class AFly extends JavaPlugin {
         showBalance = c.getBoolean("actionbar-show-balance", true);
 
         allowedWorlds.clear();
-        allowedWorlds.addAll(c.getStringList("flight-allowed.worlds"));
+        for (String w : c.getStringList("flight-allowed.worlds")) {
+            allowedWorlds.add(w.toLowerCase(Locale.ROOT));
+        }
         allowInsideResidence = c.getBoolean("flight-allowed.inside-residence", true);
         allowOutsideResidence = c.getBoolean("flight-allowed.outside-residence", true);
+        verticalColumnCheck = c.getBoolean("vertical-column-check", false);
         keepFlyingAcrossRegions = c.getBoolean("keep-flying-across-regions", true);
 
         chargedModes = EnumSet.noneOf(GameMode.class);
@@ -192,6 +198,7 @@ public class AFly extends JavaPlugin {
      * 預設為英文；當 language 改成有對應模板（config_&lt;lang&gt;.yml）的語言並 /afly reload 後，
      * 會以該語言模板重生 config.yml，但「保留使用者目前的所有設定值」。
      * 透過資料夾內的 .config-lang 標記檔避免每次 reload 都重寫。
+     * 此外，當設定檔缺少新版鍵（如 vertical-column-check、updater 等）時，會自動觸發升級補齊。
      */
     private void applyLocalizedConfig(String language) {
         try {
@@ -199,8 +206,10 @@ public class AFly extends JavaPlugin {
             String current = Files.exists(marker)
                     ? Files.readString(marker, StandardCharsets.UTF_8).trim()
                     : null;
-            // 語言沒變、且設定檔已含最新鍵 → 不需重寫；缺新鍵時也重生以補上預設
-            boolean missingKeys = !getConfig().contains("flight-allowed") || !getConfig().contains("updater");
+            // 語言沒變、且設定檔已含所有最新鍵 → 不需重寫；缺新鍵時自動重生以補上預設並完成無縫升級
+            boolean missingKeys = !getConfig().contains("flight-allowed")
+                    || !getConfig().contains("vertical-column-check")
+                    || !getConfig().contains("updater");
             if (language.equals(current) && !missingKeys) return;
 
             String resource = language.equalsIgnoreCase("en") ? "config.yml" : "config_" + language + ".yml";
@@ -330,7 +339,7 @@ public class AFly extends JavaPlugin {
     }
 
     public boolean worldAllowed(String worldName) {
-        return allowedWorlds.isEmpty() || allowedWorlds.contains(worldName);
+        return allowedWorlds.isEmpty() || allowedWorlds.contains(worldName.toLowerCase(Locale.ROOT));
     }
 
     public boolean zoneAllowed(boolean insideResidence) {
@@ -340,7 +349,7 @@ public class AFly extends JavaPlugin {
     /** 該玩家當前位置是否允許付費飛行（世界 + 領地內/外）。 */
     public boolean flightAllowedAt(Player p) {
         if (!worldAllowed(p.getWorld().getName())) return false;
-        boolean inRes = residence.getResidence(p.getLocation()) != null;
+        boolean inRes = residence.getResidence(p.getLocation(), verticalColumnCheck) != null;
         return zoneAllowed(inRes);
     }
 
@@ -397,6 +406,7 @@ public class AFly extends JavaPlugin {
     public double costRes() { return costRes; }
     public boolean notifyOwner() { return notifyOwner; }
     public boolean showBalance() { return showBalance; }
+    public boolean verticalColumnCheck() { return verticalColumnCheck; }
     public Set<GameMode> chargedModes() { return chargedModes; }
     public Set<UUID> flyEnabled() { return flyEnabled; }
     public Set<UUID> wasFlying() { return wasFlying; }

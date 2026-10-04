@@ -58,7 +58,7 @@ public class ChargeTask implements Runnable {
 
             // 地點許可：世界 + 領地內/外
             boolean worldOk = plugin.worldAllowed(p.getWorld().getName());
-            Object res = worldOk ? plugin.residence().getResidence(p.getLocation()) : null;
+            Object res = worldOk ? plugin.residence().getResidence(p.getLocation(), plugin.verticalColumnCheck()) : null;
             boolean inResForAllow = res != null;
             boolean allowedHere = worldOk && plugin.zoneAllowed(inResForAllow);
 

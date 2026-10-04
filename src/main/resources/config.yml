@@ -39,6 +39,12 @@ flight-allowed:
   # Allow paid flight outside residences (wilderness)
   outside-residence: true
 
+# Vertical column fallback check for residence flight.
+# Residences are 3D cuboids with upper/lower height limits.
+#  false (default) = strictly stay within the residence's 3D boundary. Flying above the ceiling is considered wilderness.
+#  true            = extend check as a vertical column. If the player is airborne above a residence, they are still considered inside.
+vertical-column-check: false
+
 # Keep players airborne when crossing region boundaries (residence <-> wilderness).
 #  true  = don't drop them at a boundary; keep flying and just show the new rate.
 #  false = they drop to the ground at boundaries; run /afly on to fly again.
