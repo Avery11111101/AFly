@@ -135,6 +135,17 @@ vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = �
 
 ## 📝 更新日誌
 
+### v1.6.0
+- **Minecraft 26.1 - 26.3 官方正式穩定版發布**：
+  - **向下相容全系列 26.x**：宣告 `api-version: 26.1`，完整相容 Paper 26.1、26.2、26.3 及其分支（如 Purpur），消除 `Unsupported API version` 報錯，並運行於 Java 25 執行期。
+  - **適配 Residence 6.x 系列 API**：動態多策略反射技術，完美相容 Residence 6.0.3.3+ 及舊版領地插件。
+  - **新增垂直投影開關**：於 `config.yml` 新增 `vertical-column-check`（預設關閉），可自由設定領地上空飛行是否認定為領地內費率。
+  - **雙軌自動更新系統**：內建 GitHub Releases 自動更新機制，支援正式穩定版與搶先測試版雙軌切換（`/afly update`、`/afly version`），支援熱替換與管理員進服提醒。
+  - **現代化 Paper API 架構重構**：全面採用 Paper 原生 `GlobalRegionScheduler` / `ScheduledTask` 多分區排程架構，徹底剔除舊式 `BukkitRunnable`。
+  - **伺服器端物理碰撞檢測**：全面改用伺服器端邊界盒碰撞判定（`isPlayerOnGround`），摒棄客戶端容易作弊且已廢棄的 Bukkit API。
+  - **MiniMessage 富文本與色碼相容**：訊息引擎升級支援現代 Adventure `MiniMessage` 標籤（HEX 色碼、漸層、懸停點擊事件），並保持傳統 `&` 色碼雙向相容。
+  - **設定檔自動升級**：更新版本時自動偵測並補齊新版設定項目，完整保留服主既有設定值。
+
 ### v1.6.0-beta3
 - **MC 26.x 全系列向下相容修正**：
   - 將 `plugin.yml` 的 `api-version` 由 `26.3` 調回 `26.1`，解決 26.1 / 26.2 伺服器因核心版本較低而拋出 `Unsupported API version` / `That file is not a valid plugin.` 的載入失敗問題。

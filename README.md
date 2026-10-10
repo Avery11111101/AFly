@@ -137,6 +137,17 @@ Everything lives under `/afly` (sub-commands tab-complete):
 
 ## 📝 Changelog
 
+### v1.6.0
+- **Official Stable Release for Minecraft 26.1 - 26.3**:
+  - **Full Backward Compatibility**: Declares `api-version: 26.1` to support all Paper 26.x server versions (26.1, 26.2, 26.3 and forks like Purpur) without `Unsupported API version` errors, running on Java 25.
+  - **Residence 6.x Support**: Multi-strategy dynamic reflection supporting Residence 6.0.3.3+ and legacy versions.
+  - **Vertical Column Option**: Added `vertical-column-check` (default: `false`) in `config.yml` to allow aerial flight above residence plots to count as inside residence.
+  - **Dual-Track Auto-Updater**: Built-in GitHub Releases updater supporting both Stable (Release) and Beta channels (`/afly update`, `/afly version`), safe file swapping, and admin join alerts.
+  - **Modern Paper API Architecture**: Transitioned to Paper's `GlobalRegionScheduler` / `ScheduledTask` multi-region architecture (deprecated `BukkitRunnable` removed).
+  - **Server-Side Collision Detection**: Ground status verified via 100% server-side bounding box collision detection (`isPlayerOnGround`), eliminating client-side spoofing and deprecated Bukkit API calls.
+  - **MiniMessage & Dual Color Code Support**: Modern Adventure `MiniMessage` parsing (RGB, gradients, hover events) alongside legacy `&` color codes.
+  - **Automatic Configuration Upgrade**: Seamlessly auto-migrates and preserves configuration keys during version upgrades.
+
 ### v1.6.0-beta3
 - **MC 26.x Full Backward Compatibility**:
   - Adjusted `api-version` in `plugin.yml` from `26.3` to `26.1`, allowing servers on Paper 26.1, 26.2, and 26.3 to load the plugin without `Unsupported API version` rejection.
