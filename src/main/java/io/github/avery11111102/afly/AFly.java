@@ -358,6 +358,16 @@ public class AFly extends JavaPlugin {
         intentionalFall.remove(id);
     }
 
+    /** 在 ALLOW_FALL_DAMAGE 模式下自願墜落期間，須暫時收回 allowFlight 才會觸發原版摔落傷害。 */
+    public boolean shouldSuspendAllowFlight(UUID id) {
+        return intentionalFall.contains(id) && doubleTapFallMode == DoubleTapFallMode.ALLOW_FALL_DAMAGE;
+    }
+
+    /** 玩家是否已結束墜落狀態（落地、入水/岩漿、攀爬、騎乘或滑翔）。 */
+    public boolean isFallEnded(Player player) {
+        return isPlayerOnGround(player) || player.isInsideVehicle() || player.isGliding();
+    }
+
     public DoubleTapFallMode doubleTapFallMode() {
         return doubleTapFallMode;
     }

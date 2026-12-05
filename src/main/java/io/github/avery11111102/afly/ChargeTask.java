@@ -51,8 +51,13 @@ public class ChargeTask implements Runnable {
                 if (!plugin.keepFlyingAcrossRegions() && midAir && plugin.flyEnabled().contains(id) && !plugin.isIntentionalFall(id)) {
                     p.sendMessage(plugin.lang().component("dropped-hint"));
                 }
-                if (!midAir) {
+                if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
+                    if (plugin.chargedModes().contains(p.getGameMode())
+                            && plugin.flightAllowedAt(p)
+                            && !p.getAllowFlight()) {
+                        p.setAllowFlight(true);
+                    }
                 }
                 continue;
             }
@@ -86,15 +91,16 @@ public class ChargeTask implements Runnable {
                 p.sendMessage(plugin.lang().component("flight-resumed"));
             }
 
-            // 允許飛行 → 確保有飛行能力（可雙擊起飛）
-            if (!p.getAllowFlight()) p.setAllowFlight(true);
-
             if (!p.isFlying()) {
-                if (plugin.isPlayerOnGround(p)) {
+                if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
+                }
+                if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
+                    p.setAllowFlight(true);
                 }
                 continue;
             }
+            if (!p.getAllowFlight()) p.setAllowFlight(true);
             plugin.clearIntentionalFall(id);
             if (p.hasPermission(AFly.BYPASS_PERM)) continue;
 

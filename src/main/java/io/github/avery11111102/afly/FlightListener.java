@@ -69,13 +69,18 @@ public class FlightListener implements Listener {
             return;
         }
 
-        // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）
-        if (plugin.keepFlyingAcrossRegions()) {
-            if (!p.getAllowFlight()) p.setAllowFlight(true);
-            // 若玩家是自行雙擊關閉飛行而處於自願墜落中，不應再把玩家拉回飛行狀態
-            if (!p.isFlying() && !plugin.isPlayerOnGround(p) && !plugin.isIntentionalFall(id)) {
-                p.setFlying(true);
-            }
+        if (plugin.isIntentionalFall(id) && plugin.isFallEnded(p)) {
+            plugin.clearIntentionalFall(id);
+        }
+        if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
+            p.setAllowFlight(true);
+        }
+        // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）；若為自願墜落則不拉回
+        if (plugin.keepFlyingAcrossRegions()
+                && !p.isFlying()
+                && !plugin.isPlayerOnGround(p)
+                && !plugin.isIntentionalFall(id)) {
+            p.setFlying(true);
         }
     }
 
@@ -111,7 +116,12 @@ public class FlightListener implements Listener {
             }
             switch (plugin.doubleTapFallMode()) {
                 case KEEP_FLYING -> event.setCancelled(true);
-                case ALLOW_FALL_DAMAGE, ALLOW_NO_DAMAGE -> plugin.markIntentionalFall(id);
+                case ALLOW_FALL_DAMAGE -> {
+                    plugin.markIntentionalFall(id);
+                    // 原版在 allowFlight=true 時會完全免除摔落傷害，須暫時收回直到落地或受傷
+                    p.setAllowFlight(false);
+                }
+                case ALLOW_NO_DAMAGE -> plugin.markIntentionalFall(id);
             }
         }
     }
@@ -132,6 +142,10 @@ public class FlightListener implements Listener {
             plugin.clearIntentionalFall(id);
             if (plugin.doubleTapFallMode() == DoubleTapFallMode.ALLOW_NO_DAMAGE) {
                 event.setCancelled(true);
+            } else if (plugin.flyEnabled().contains(id)
+                    && plugin.chargedModes().contains(p.getGameMode())
+                    && plugin.flightAllowedAt(p)) {
+                p.setAllowFlight(true);
             }
         }
     }
