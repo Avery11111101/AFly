@@ -1,0 +1,184 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Determine release metadata
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "release_name=${TAG}" >> "$GITHUB_OUTPUT"
+            if [[ "${TAG}" == *-* ]]; then
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            EXISTING_TAGS=$(git tag --points-at HEAD)
+            if [[ -n "$EXISTING_TAGS" ]]; then
+              echo "HEAD 已有 Tag（${EXISTING_TAGS}），跳過自動預發佈以避免重複。"
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+            else
+              SHORT_SHA=$(git rev-parse --short=7 HEAD)
+              TIMESTAMP=$(TZ=Asia/Taipei git show -s --format=%cd --date=format-local:'%Y%m%d-%H%M%S' HEAD)
+              AUTO_TAG="${TIMESTAMP}-${SHORT_SHA}"
+              echo "should_release=true" >> "$GITHUB_OUTPUT"
+              echo "tag_name=${AUTO_TAG}" >> "$GITHUB_OUTPUT"
+              echo "release_name=${AUTO_TAG}" >> "$GITHUB_OUTPUT"
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Set up Java
+        if: steps.meta.outputs.should_release == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'maven'
+
+      - name: Build plugin JAR
+        if: steps.meta.outputs.should_release == 'true'
+        run: mvn -B package
+
+      - name: Collect release artifacts
+        if: steps.meta.outputs.should_release == 'true'
+        run: |
+          mkdir -p dist
+          find target -maxdepth 1 -type f -name '*.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-javadoc.jar' \
+            ! -name 'original-*.jar' \
+            -exec cp {} dist/ \;
+          ls -la dist/
+          test -n "$(ls -A dist/)"
+
+      - name: Upload build artifact
+        if: steps.meta.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: afly-plugin-jar
+          path: dist/*.jar
+
+      - name: Generate release notes
+        if: steps.meta.outputs.should_release == 'true'
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [[ -n "$PREV_TAG" ]]; then
+            RANGE="${PREV_TAG}..HEAD"
+          else
+            RANGE="-n 20 HEAD"
+          fi
+          {
+            echo "## 包含的 Commit 與變更明細"
+            if [[ -n "$PREV_TAG" ]]; then
+              echo "> 變更範圍：\`${PREV_TAG}..${{ steps.meta.outputs.tag_name }}\`"
+              echo ""
+            fi
+            for SHA in $(git rev-list $RANGE); do
+              SHORT_SHA=$(git log -1 --format='%h' "$SHA")
+              SUBJECT=$(git log -1 --format='%s' "$SHA")
+              BODY=$(git log -1 --format='%b' "$SHA" | sed '/^[[:space:]]*$/d')
+              FILES=$(git diff-tree --no-commit-id --name-status -r "$SHA")
+              echo "### \`${SHORT_SHA}\` ${SUBJECT}"
+              if [[ -n "$BODY" ]]; then
+                echo "$BODY" | sed 's/^[[:space:]]*[-*][[:space:]]*//; s/^/- /'
+              fi
+              if [[ -n "$FILES" ]]; then
+                echo "$FILES" | awk -F'\t' '{
+                  status=$1
+                  if (status ~ /^A/) label="新增"
+                  else if (status ~ /^M/) label="修改"
+                  else if (status ~ /^D/) label="刪除"
+                  else if (status ~ /^R/) label="重新命名"
+                  else label=status
+                  if (NF >= 3) printf "  - [%s] `%s` → `%s`\n", label, $2, $3
+                  else printf "  - [%s] `%s`\n", label, $2
+                }'
+              fi
+              echo ""
+            done
+          } > release_notes.md
+          cat release_notes.md
+
+      - name: Create GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ${{ steps.meta.outputs.release_name }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          body_path: release_notes.md
+          generate_release_notes: true
+          files: dist/*.jar
+
+      - name: Publish to Modrinth
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}
+          RELEASE_NAME: ${{ steps.meta.outputs.release_name }}
+          VERSION_NUMBER: ${{ steps.meta.outputs.tag_name }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          if [[ -z "$MODRINTH_TOKEN" || -z "$MODRINTH_PROJECT_ID" ]]; then
+            echo "未設定 MODRINTH_TOKEN 或 MODRINTH_PROJECT_ID，略過 Modrinth 自動發布。"
+            exit 0
+          fi
+          JAR_FILE=$(find dist -maxdepth 1 -type f -name '*.jar' | head -n 1)
+          if [[ -z "$JAR_FILE" ]]; then
+            echo "找不到可供上傳的 JAR 檔案。"
+            exit 1
+          fi
+          PAYLOAD=$(python3 - <<'PY'
+          import json, os, pathlib
+          changelog = pathlib.Path("release_notes.md").read_text(encoding="utf-8") if pathlib.Path("release_notes.md").exists() else ""
+          is_pre = os.environ.get("IS_PRERELEASE", "true").lower() == "true"
+          data = {
+              "name": os.environ["RELEASE_NAME"],
+              "version_number": os.environ["VERSION_NUMBER"],
+              "changelog": changelog,
+              "dependencies": [],
+              "game_versions": ["26.1", "26.3"],
+              "version_type": "beta" if is_pre else "release",
+              "loaders": ["paper"],
+              "featured": not is_pre,
+              "project_id": os.environ["MODRINTH_PROJECT_ID"],
+              "file_parts": ["file"],
+          }
+          print(json.dumps(data))
+          PY
+          )
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "https://api.modrinth.com/v2/version" \
+            -H "Authorization: ${MODRINTH_TOKEN}" \
+            -H "User-Agent: ${GITHUB_REPOSITORY}" \
+            -F "data=${PAYLOAD}" \
+            -F "file=@${JAR_FILE}")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "Modrinth API 回應狀態碼：${HTTP_CODE}"
+          if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
+            echo "Modrinth 發布失敗：${BODY}"
+            exit 1
+          fi
+          echo "已成功發布至 Modrinth！"
