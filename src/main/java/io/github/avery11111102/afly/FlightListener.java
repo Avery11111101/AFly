@@ -51,6 +51,7 @@ public class FlightListener implements Listener {
             // 禁飛區：安全放下、收回飛行能力，並提示一次（系統造成的墜落 → 免傷）
             plugin.clearIntentionalFall(id);
             plugin.clearActiveFlying(id);
+            plugin.clearNonFlightFall(id);
             if (p.isFlying()) {
                 p.setFlying(false);
                 plugin.protectNextFall(id);
@@ -70,16 +71,19 @@ public class FlightListener implements Listener {
             return;
         }
 
-        if (plugin.isIntentionalFall(id) && plugin.isFallEnded(p)) {
+        if (plugin.isFallEnded(p)) {
             plugin.clearIntentionalFall(id);
+            plugin.clearNonFlightFall(id);
         }
         if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
             p.setAllowFlight(true);
         }
         if (p.isFlying()) {
             plugin.markActiveFlying(id);
+            plugin.clearNonFlightFall(id);
         } else if (plugin.isPlayerOnGround(p)) {
             plugin.clearActiveFlying(id);
+            plugin.clearNonFlightFall(id);
         }
 
         // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）；僅限原本就在飛的玩家，避免單次跳躍誤觸起飛
@@ -89,6 +93,11 @@ public class FlightListener implements Listener {
                 && !plugin.isPlayerOnGround(p)
                 && !plugin.isIntentionalFall(id)) {
             p.setFlying(true);
+        }
+
+        // 未起飛卻在半空中持續下墜 → 追蹤墜落高度以恢復原版摔落傷害
+        if (!p.isFlying() && !plugin.isFallEnded(p) && !plugin.isIntentionalFall(id) && !plugin.isFallProtected(id)) {
+            plugin.trackNonFlightFall(p, event.getFrom().getY(), event.getTo().getY());
         }
     }
 
@@ -113,6 +122,7 @@ public class FlightListener implements Listener {
         // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中
         if (event.isFlying()) {
             plugin.clearIntentionalFall(id);
+            plugin.clearNonFlightFall(id);
             plugin.markActiveFlying(id);
             return;
         }
@@ -149,7 +159,16 @@ public class FlightListener implements Listener {
 
         if (plugin.consumeFallProtection(id)) {
             plugin.clearIntentionalFall(id);
+            plugin.clearNonFlightFall(id);
             event.setCancelled(true);
+            return;
+        }
+        if (plugin.consumeUnprotectedFall(id)) {
+            if (plugin.flyEnabled().contains(id)
+                    && plugin.chargedModes().contains(p.getGameMode())
+                    && plugin.flightAllowedAt(p)) {
+                p.setAllowFlight(true);
+            }
             return;
         }
         if (plugin.isIntentionalFall(id)) {

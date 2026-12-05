@@ -53,6 +53,7 @@ public class ChargeTask implements Runnable {
                 }
                 if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
+                    plugin.clearNonFlightFall(id);
                     if (plugin.chargedModes().contains(p.getGameMode())
                             && plugin.flightAllowedAt(p)
                             && !p.getAllowFlight()) {
@@ -73,6 +74,7 @@ public class ChargeTask implements Runnable {
 
             if (!allowedHere) {
                 // 此處不允許付費飛行 → 安全放下並收回飛行能力（提示去重；系統墜落免傷）
+                plugin.clearNonFlightFall(id);
                 if (p.isFlying()) {
                     p.setFlying(false);
                     plugin.protectNextFall(id);
@@ -94,6 +96,7 @@ public class ChargeTask implements Runnable {
             if (!p.isFlying()) {
                 if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
+                    plugin.clearNonFlightFall(id);
                 }
                 if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
                     p.setAllowFlight(true);
@@ -102,6 +105,7 @@ public class ChargeTask implements Runnable {
             }
             if (!p.getAllowFlight()) p.setAllowFlight(true);
             plugin.clearIntentionalFall(id);
+            plugin.clearNonFlightFall(id);
             if (p.hasPermission(AFly.BYPASS_PERM)) continue;
 
             // 判斷所在領地與計價區域

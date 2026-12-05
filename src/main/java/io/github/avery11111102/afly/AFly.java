@@ -69,6 +69,9 @@ public class AFly extends JavaPlugin {
     private final Map<UUID, Long> fallProtectUntil = new HashMap<>();
     // 玩家「自行」在半空雙擊關閉飛行後，處於自願墜落中的狀態（直到重新起飛、落地或離線）
     private final Set<UUID> intentionalFall = new HashSet<>();
+    // 未起飛卻從高處墜落（超過 2.5 格）的玩家：暫時收回 allowFlight 以正常結算摔落傷害
+    private final Map<UUID, Double> nonFlightPeakY = new HashMap<>();
+    private final Set<UUID> unprotectedFall = new HashSet<>();
     private static final long FALL_PROTECT_MS = 6000L;
 
     // 執行期狀態
@@ -288,6 +291,7 @@ public class AFly extends JavaPlugin {
         activeFlying.remove(id);
         wasFlying.remove(id);
         lastZone.remove(id);
+        clearNonFlightFall(id);
     }
 
     /** 結束飛行：若玩家有開啟明細，顯示「飛了多久 + 共花多少」，然後清除狀態。 */
@@ -345,6 +349,12 @@ public class AFly extends JavaPlugin {
         return until != null && until >= System.currentTimeMillis();
     }
 
+    /** 玩家是否仍處於系統摔落保護時效內。 */
+    public boolean isFallProtected(UUID id) {
+        Long until = fallProtectUntil.get(id);
+        return until != null && until >= System.currentTimeMillis();
+    }
+
     /** 記錄玩家已實際進入飛行狀態（用於區分跨界被拉下與單純起跳）。 */
     public void markActiveFlying(UUID id) {
         activeFlying.add(id);
@@ -375,9 +385,42 @@ public class AFly extends JavaPlugin {
         intentionalFall.remove(id);
     }
 
-    /** 在 ALLOW_FALL_DAMAGE 模式下自願墜落期間，須暫時收回 allowFlight 才會觸發原版摔落傷害。 */
+    /** 在 ALLOW_FALL_DAMAGE 模式下自願墜落，或未起飛卻高處墜落期間，須暫時收回 allowFlight 才會觸發原版摔落傷害。 */
     public boolean shouldSuspendAllowFlight(UUID id) {
-        return intentionalFall.contains(id) && doubleTapFallMode == DoubleTapFallMode.ALLOW_FALL_DAMAGE;
+        return unprotectedFall.contains(id)
+                || (intentionalFall.contains(id) && doubleTapFallMode == DoubleTapFallMode.ALLOW_FALL_DAMAGE);
+    }
+
+    /**
+     * 追蹤玩家未起飛狀態下的自由落體高度；墜落超過 2.5 格時暫時收回 allowFlight，
+     * 讓原版正常結算摔落傷害，避免開啟 /afly 卻未起飛時獲得免費免傷。
+     */
+    public void trackNonFlightFall(Player p, double fromY, double toY) {
+        UUID id = p.getUniqueId();
+        double peak = Math.max(nonFlightPeakY.getOrDefault(id, fromY), Math.max(fromY, toY));
+        nonFlightPeakY.put(id, peak);
+        double drop = peak - toY;
+        if (drop >= 2.5) {
+            unprotectedFall.add(id);
+            if (p.getFallDistance() < (float) drop) {
+                p.setFallDistance((float) drop);
+            }
+            if (p.getAllowFlight()) {
+                p.setAllowFlight(false);
+            }
+        }
+    }
+
+    /** 消耗未起飛高處墜落標記（落地受傷時呼叫）。 */
+    public boolean consumeUnprotectedFall(UUID id) {
+        nonFlightPeakY.remove(id);
+        return unprotectedFall.remove(id);
+    }
+
+    /** 清除未起飛高處墜落的追蹤狀態。 */
+    public void clearNonFlightFall(UUID id) {
+        nonFlightPeakY.remove(id);
+        unprotectedFall.remove(id);
     }
 
     /** 玩家是否已結束墜落狀態（落地、入水/岩漿、攀爬、騎乘或滑翔）。 */
