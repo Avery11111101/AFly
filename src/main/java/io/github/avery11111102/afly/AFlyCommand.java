@@ -100,6 +100,7 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
             plugin.endFlight(p);
             plugin.flyEnabled().remove(id);
             plugin.blockedFlight().remove(id);
+            plugin.clearIntentionalFall(id);
             p.setFlying(false);
             p.setAllowFlight(false);
             p.sendMessage(plugin.lang().component("fly-disabled"));

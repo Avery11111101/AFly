@@ -49,9 +49,14 @@ vertical-column-check: false
 #  true  = don't drop them at a boundary; keep flying and just show the new rate.
 #  false = they drop to the ground at boundaries; run /afly on to fly again.
 # Fall damage: system-caused drops (no-fly zone, out of money, region boundary)
-# are protected; a player who has flight on but chooses to fall without flying
-# still takes normal fall damage.
+# are protected.
 keep-flying-across-regions: true
+
+# Behavior when a flying player double-taps jump mid-air to turn off flight:
+#  KEEP_FLYING       (default) = prevent mid-air drop; keep hovering/flying until landing.
+#  ALLOW_FALL_DAMAGE           = allow dropping mid-air (and double-tapping to fly again); normal fall damage applies.
+#  ALLOW_NO_DAMAGE             = allow dropping mid-air (and double-tapping to fly again); fall damage is cancelled.
+double-tap-fall-mode: KEEP_FLYING
 
 # ============================================================
 #  GitHub Releases Auto-Update (Dual-Track: Official & Beta)

@@ -34,6 +34,7 @@ public class ChargeTask implements Runnable {
 
             // 未開啟付費飛行 → 清除任何殘留狀態（不顯示明細）
             if (!plugin.flyEnabled().contains(id)) {
+                plugin.clearIntentionalFall(id);
                 plugin.clearSession(id);
                 continue;
             }
@@ -42,13 +43,16 @@ public class ChargeTask implements Runnable {
             if (plugin.wasFlying().contains(id) && !p.isFlying()) {
                 boolean midAir = !plugin.isPlayerOnGround(p);
                 plugin.endFlight(p);
-                // 半空中被放下、且不是玩家自願停飛 → 視為系統造成的墜落，免摔傷
-                if (midAir && !plugin.recentlyStoppedIntentionally(id)) {
+                // 半空中被放下、且不是玩家自願雙擊停飛 → 視為系統造成的墜落，免摔傷
+                if (midAir && !plugin.isIntentionalFall(id)) {
                     plugin.protectNextFall(id);
                 }
-                // 未開啟「跨界維持飛行」且是半空中掉下來 → 提示可重新飛
-                if (!plugin.keepFlyingAcrossRegions() && midAir && plugin.flyEnabled().contains(id)) {
+                // 未開啟「跨界維持飛行」且是半空中非自願掉下來 → 提示可重新飛
+                if (!plugin.keepFlyingAcrossRegions() && midAir && plugin.flyEnabled().contains(id) && !plugin.isIntentionalFall(id)) {
                     p.sendMessage(plugin.lang().component("dropped-hint"));
+                }
+                if (!midAir) {
+                    plugin.clearIntentionalFall(id);
                 }
                 continue;
             }
@@ -85,7 +89,13 @@ public class ChargeTask implements Runnable {
             // 允許飛行 → 確保有飛行能力（可雙擊起飛）
             if (!p.getAllowFlight()) p.setAllowFlight(true);
 
-            if (!p.isFlying()) continue;
+            if (!p.isFlying()) {
+                if (plugin.isPlayerOnGround(p)) {
+                    plugin.clearIntentionalFall(id);
+                }
+                continue;
+            }
+            plugin.clearIntentionalFall(id);
             if (p.hasPermission(AFly.BYPASS_PERM)) continue;
 
             // 判斷所在領地與計價區域

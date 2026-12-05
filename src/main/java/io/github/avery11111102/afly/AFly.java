@@ -60,16 +60,16 @@ public class AFly extends JavaPlugin {
     private boolean allowOutsideResidence;
     private boolean verticalColumnCheck;
     private boolean keepFlyingAcrossRegions;
+    private DoubleTapFallMode doubleTapFallMode = DoubleTapFallMode.KEEP_FLYING;
 
     // 目前因「禁飛區」被擋下飛行的玩家（用於去重提示 + 回到可飛區自動恢復）
     private final Set<UUID> blockedFlight = new HashSet<>();
 
     // 摔落傷害保護：系統造成的墜落（被擋下/沒錢/邊界拉下）給予一次性免傷
     private final Map<UUID, Long> fallProtectUntil = new HashMap<>();
-    // 玩家「自行」雙擊關閉飛行的時間戳（這種自願墜落不予保護）
-    private final Map<UUID, Long> lastIntentionalStop = new HashMap<>();
+    // 玩家「自行」在半空雙擊關閉飛行後，處於自願墜落中的狀態（直到重新起飛、落地或離線）
+    private final Set<UUID> intentionalFall = new HashSet<>();
     private static final long FALL_PROTECT_MS = 6000L;
-    private static final long INTENTIONAL_STOP_MS = 1500L;
 
     // 執行期狀態
     private final Set<UUID> flyEnabled = new HashSet<>();
@@ -140,7 +140,7 @@ public class AFly extends JavaPlugin {
         flightSpent.clear();
         blockedFlight.clear();
         fallProtectUntil.clear();
-        lastIntentionalStop.clear();
+        intentionalFall.clear();
     }
 
     /** 重新讀取設定與語言檔，並重啟扣款排程。 */
@@ -162,6 +162,14 @@ public class AFly extends JavaPlugin {
         allowOutsideResidence = c.getBoolean("flight-allowed.outside-residence", true);
         verticalColumnCheck = c.getBoolean("vertical-column-check", false);
         keepFlyingAcrossRegions = c.getBoolean("keep-flying-across-regions", true);
+        String rawFallMode = c.getString("double-tap-fall-mode", "KEEP_FLYING");
+        DoubleTapFallMode parsedFallMode = DoubleTapFallMode.fromConfig(rawFallMode);
+        if (parsedFallMode == null) {
+            getComponentLogger().warn("config.yml 中未知的 double-tap-fall-mode：{}，已回退為 KEEP_FLYING。", rawFallMode);
+            doubleTapFallMode = DoubleTapFallMode.KEEP_FLYING;
+        } else {
+            doubleTapFallMode = parsedFallMode;
+        }
 
         chargedModes = EnumSet.noneOf(GameMode.class);
         for (String s : c.getStringList("charged-gamemodes")) {
@@ -209,6 +217,7 @@ public class AFly extends JavaPlugin {
             // 語言沒變、且設定檔已含所有最新鍵 → 不需重寫；缺新鍵時自動重生以補上預設並完成無縫升級
             boolean missingKeys = !getConfig().contains("flight-allowed")
                     || !getConfig().contains("vertical-column-check")
+                    || !getConfig().contains("double-tap-fall-mode")
                     || !getConfig().contains("updater");
             if (language.equals(current) && !missingKeys) return;
 
@@ -328,14 +337,23 @@ public class AFly extends JavaPlugin {
         return until != null && until >= System.currentTimeMillis();
     }
 
-    /** 記錄玩家自行雙擊關閉飛行（自願停飛，不予摔落保護）。 */
-    public void markIntentionalStop(UUID id) {
-        lastIntentionalStop.put(id, System.currentTimeMillis());
+    /** 記錄玩家在半空中自行雙擊關閉飛行，進入自願墜落狀態。 */
+    public void markIntentionalFall(UUID id) {
+        intentionalFall.add(id);
     }
 
-    public boolean recentlyStoppedIntentionally(UUID id) {
-        Long t = lastIntentionalStop.get(id);
-        return t != null && (System.currentTimeMillis() - t) <= INTENTIONAL_STOP_MS;
+    /** 玩家是否正處於半空自行雙擊關閉飛行後的自願墜落狀態。 */
+    public boolean isIntentionalFall(UUID id) {
+        return intentionalFall.contains(id);
+    }
+
+    /** 清除玩家的自願墜落狀態（重新起飛、落地、離線或關閉飛行時呼叫）。 */
+    public void clearIntentionalFall(UUID id) {
+        intentionalFall.remove(id);
+    }
+
+    public DoubleTapFallMode doubleTapFallMode() {
+        return doubleTapFallMode;
     }
 
     public boolean worldAllowed(String worldName) {

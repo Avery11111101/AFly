@@ -137,6 +137,13 @@ Everything lives under `/afly` (sub-commands tab-complete):
 
 ## 📝 Changelog
 
+### v1.7.0
+- **Configurable mid-air double-tap fall behavior** (`double-tap-fall-mode` in `config.yml`):
+  - `KEEP_FLYING` (default): prevents dropping mid-air when double-tapping jump, keeping the player hovering/flying.
+  - `ALLOW_FALL_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), while normal vanilla fall damage applies on landing.
+  - `ALLOW_NO_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), cancelling fall damage for that drop.
+- Fixed an edge case where long high-altitude intentional drops could outlast the short timestamp window and accidentally receive fall protection.
+
 ### v1.6.0
 - **Official Stable Release for Minecraft 26.1 - 26.3**:
   - **Full Backward Compatibility**: Declares `api-version: 26.1` to support all Paper 26.x server versions (26.1, 26.2, 26.3 and forks like Purpur) without `Unsupported API version` errors, running on Java 25.
@@ -148,10 +155,24 @@ Everything lives under `/afly` (sub-commands tab-complete):
   - **MiniMessage & Dual Color Code Support**: Modern Adventure `MiniMessage` parsing (RGB, gradients, hover events) alongside legacy `&` color codes.
   - **Automatic Configuration Upgrade**: Seamlessly auto-migrates and preserves configuration keys during version upgrades.
 
+### v1.7.0
+- **Configurable mid-air double-tap fall behavior** (`double-tap-fall-mode` in `config.yml`):
+  - `KEEP_FLYING` (default): prevents dropping mid-air when double-tapping jump, keeping the player hovering/flying.
+  - `ALLOW_FALL_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), while normal vanilla fall damage applies on landing.
+  - `ALLOW_NO_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), cancelling fall damage for that drop.
+- Fixed an edge case where long high-altitude intentional drops could outlast the short timestamp window and accidentally receive fall protection.
+
 ### v1.6.0-beta3
 - **MC 26.x Full Backward Compatibility**:
   - Adjusted `api-version` in `plugin.yml` from `26.3` to `26.1`, allowing servers on Paper 26.1, 26.2, and 26.3 to load the plugin without `Unsupported API version` rejection.
   - Retained Java 25 runtime optimizations and modern Folia/Paper schedulers, ensuring seamless execution across all 26.x server environments.
+
+### v1.7.0
+- **Configurable mid-air double-tap fall behavior** (`double-tap-fall-mode` in `config.yml`):
+  - `KEEP_FLYING` (default): prevents dropping mid-air when double-tapping jump, keeping the player hovering/flying.
+  - `ALLOW_FALL_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), while normal vanilla fall damage applies on landing.
+  - `ALLOW_NO_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), cancelling fall damage for that drop.
+- Fixed an edge case where long high-altitude intentional drops could outlast the short timestamp window and accidentally receive fall protection.
 
 ### v1.6.0-beta2
 - **Dual-Track GitHub Releases Auto-Update Mechanism**:
@@ -162,6 +183,13 @@ Everything lives under `/afly` (sub-commands tab-complete):
   - Added delayed admin join notifications (40 ticks) for new updates.
   - Added 3-minute TTL cache and re-entrancy locks to prevent API rate limiting.
   - Added JUnit 5 automated unit testing for SemVer comparisons and Markdown formatting.
+
+### v1.7.0
+- **Configurable mid-air double-tap fall behavior** (`double-tap-fall-mode` in `config.yml`):
+  - `KEEP_FLYING` (default): prevents dropping mid-air when double-tapping jump, keeping the player hovering/flying.
+  - `ALLOW_FALL_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), while normal vanilla fall damage applies on landing.
+  - `ALLOW_NO_DAMAGE`: allows dropping mid-air (and double-tapping to fly again at any time), cancelling fall damage for that drop.
+- Fixed an edge case where long high-altitude intentional drops could outlast the short timestamp window and accidentally receive fall protection.
 
 ### v1.6.0-beta1
 - **MC 26.3 support & Modern Paper API modernization**:

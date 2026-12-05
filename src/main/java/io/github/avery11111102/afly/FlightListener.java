@@ -49,6 +49,7 @@ public class FlightListener implements Listener {
 
         if (!allowed) {
             // 禁飛區：安全放下、收回飛行能力，並提示一次（系統造成的墜落 → 免傷）
+            plugin.clearIntentionalFall(id);
             if (p.isFlying()) {
                 p.setFlying(false);
                 plugin.protectNextFall(id);
@@ -71,7 +72,10 @@ public class FlightListener implements Listener {
         // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）
         if (plugin.keepFlyingAcrossRegions()) {
             if (!p.getAllowFlight()) p.setAllowFlight(true);
-            if (!p.isFlying() && !plugin.isPlayerOnGround(p)) p.setFlying(true);
+            // 若玩家是自行雙擊關閉飛行而處於自願墜落中，不應再把玩家拉回飛行狀態
+            if (!p.isFlying() && !plugin.isPlayerOnGround(p) && !plugin.isIntentionalFall(id)) {
+                p.setFlying(true);
+            }
         }
     }
 
@@ -81,26 +85,54 @@ public class FlightListener implements Listener {
         // 玩家離線：清掉所有暫存狀態，避免 UUID 殘留在記憶體 Map 裡
         plugin.blockedFlight().remove(id);
         plugin.flyEnabled().remove(id);
+        plugin.clearIntentionalFall(id);
         plugin.clearSession(id);
     }
 
-    /** 玩家「自行」雙擊關閉飛行 → 記錄為自願停飛，後續墜落不予保護。 */
-    @EventHandler
+    /** 依 double-tap-fall-mode 設定處理玩家雙擊切換飛行的行為。 */
+    @EventHandler(ignoreCancelled = true)
     public void onToggleFlight(PlayerToggleFlightEvent event) {
         Player p = event.getPlayer();
-        if (!plugin.flyEnabled().contains(p.getUniqueId())) return;
-        if (!event.isFlying() && p.isFlying()) {
-            plugin.markIntentionalStop(p.getUniqueId());
+        UUID id = p.getUniqueId();
+        if (!plugin.flyEnabled().contains(id)) return;
+        if (!plugin.chargedModes().contains(p.getGameMode())) return;
+
+        // 玩家重新雙擊起飛 → 解除自願墜落狀態
+        if (event.isFlying()) {
+            plugin.clearIntentionalFall(id);
+            return;
+        }
+
+        // 玩家雙擊關閉飛行
+        if (p.isFlying()) {
+            if (plugin.isPlayerOnGround(p)) {
+                plugin.clearIntentionalFall(id);
+                return;
+            }
+            switch (plugin.doubleTapFallMode()) {
+                case KEEP_FLYING -> event.setCancelled(true);
+                case ALLOW_FALL_DAMAGE, ALLOW_NO_DAMAGE -> plugin.markIntentionalFall(id);
+            }
         }
     }
 
-    /** 僅對「系統造成的墜落」免除摔落傷害；玩家自願往下跳的墜落照常受傷。 */
+    /** 系統造成的墜落或 ALLOW_NO_DAMAGE 模式的自願墜落給予免傷；其餘自願墜落照常受傷。 */
     @EventHandler(ignoreCancelled = true)
     public void onFallDamage(EntityDamageEvent event) {
         if (event.getCause() != EntityDamageEvent.DamageCause.FALL) return;
         if (!(event.getEntity() instanceof Player p)) return;
-        if (plugin.consumeFallProtection(p.getUniqueId())) {
+        UUID id = p.getUniqueId();
+
+        if (plugin.consumeFallProtection(id)) {
+            plugin.clearIntentionalFall(id);
             event.setCancelled(true);
+            return;
+        }
+        if (plugin.isIntentionalFall(id)) {
+            plugin.clearIntentionalFall(id);
+            if (plugin.doubleTapFallMode() == DoubleTapFallMode.ALLOW_NO_DAMAGE) {
+                event.setCancelled(true);
+            }
         }
     }
 }
