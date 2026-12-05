@@ -73,6 +73,7 @@ public class AFly extends JavaPlugin {
 
     // 執行期狀態
     private final Set<UUID> flyEnabled = new HashSet<>();
+    private final Set<UUID> activeFlying = new HashSet<>();
     private final Set<UUID> wasFlying = new HashSet<>();
     private final Map<UUID, String> lastZone = new HashMap<>();
 
@@ -284,6 +285,7 @@ public class AFly extends JavaPlugin {
     public void clearSession(UUID id) {
         flightStart.remove(id);
         flightSpent.remove(id);
+        activeFlying.remove(id);
         wasFlying.remove(id);
         lastZone.remove(id);
     }
@@ -341,6 +343,21 @@ public class AFly extends JavaPlugin {
     public boolean consumeFallProtection(UUID id) {
         Long until = fallProtectUntil.remove(id);
         return until != null && until >= System.currentTimeMillis();
+    }
+
+    /** 記錄玩家已實際進入飛行狀態（用於區分跨界被拉下與單純起跳）。 */
+    public void markActiveFlying(UUID id) {
+        activeFlying.add(id);
+    }
+
+    /** 玩家是否處於實際飛行狀態。 */
+    public boolean isActiveFlying(UUID id) {
+        return activeFlying.contains(id);
+    }
+
+    /** 清除玩家的實際飛行狀態。 */
+    public void clearActiveFlying(UUID id) {
+        activeFlying.remove(id);
     }
 
     /** 記錄玩家在半空中自行雙擊關閉飛行，進入自願墜落狀態。 */

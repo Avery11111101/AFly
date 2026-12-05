@@ -50,6 +50,7 @@ public class FlightListener implements Listener {
         if (!allowed) {
             // 禁飛區：安全放下、收回飛行能力，並提示一次（系統造成的墜落 → 免傷）
             plugin.clearIntentionalFall(id);
+            plugin.clearActiveFlying(id);
             if (p.isFlying()) {
                 p.setFlying(false);
                 plugin.protectNextFall(id);
@@ -75,9 +76,16 @@ public class FlightListener implements Listener {
         if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
             p.setAllowFlight(true);
         }
-        // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）；若為自願墜落則不拉回
+        if (p.isFlying()) {
+            plugin.markActiveFlying(id);
+        } else if (plugin.isPlayerOnGround(p)) {
+            plugin.clearActiveFlying(id);
+        }
+
+        // 維持跨界飛行（在 Residence 等外掛關閉飛行後搶回）；僅限原本就在飛的玩家，避免單次跳躍誤觸起飛
         if (plugin.keepFlyingAcrossRegions()
                 && !p.isFlying()
+                && plugin.isActiveFlying(id)
                 && !plugin.isPlayerOnGround(p)
                 && !plugin.isIntentionalFall(id)) {
             p.setFlying(true);
@@ -102,9 +110,10 @@ public class FlightListener implements Listener {
         if (!plugin.flyEnabled().contains(id)) return;
         if (!plugin.chargedModes().contains(p.getGameMode())) return;
 
-        // 玩家重新雙擊起飛 → 解除自願墜落狀態
+        // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中
         if (event.isFlying()) {
             plugin.clearIntentionalFall(id);
+            plugin.markActiveFlying(id);
             return;
         }
 
@@ -112,16 +121,21 @@ public class FlightListener implements Listener {
         if (p.isFlying()) {
             if (plugin.isPlayerOnGround(p)) {
                 plugin.clearIntentionalFall(id);
+                plugin.clearActiveFlying(id);
                 return;
             }
             switch (plugin.doubleTapFallMode()) {
                 case KEEP_FLYING -> event.setCancelled(true);
                 case ALLOW_FALL_DAMAGE -> {
                     plugin.markIntentionalFall(id);
+                    plugin.clearActiveFlying(id);
                     // 原版在 allowFlight=true 時會完全免除摔落傷害，須暫時收回直到落地或受傷
                     p.setAllowFlight(false);
                 }
-                case ALLOW_NO_DAMAGE -> plugin.markIntentionalFall(id);
+                case ALLOW_NO_DAMAGE -> {
+                    plugin.markIntentionalFall(id);
+                    plugin.clearActiveFlying(id);
+                }
             }
         }
     }
