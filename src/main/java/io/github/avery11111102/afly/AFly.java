@@ -214,12 +214,6 @@ public class AFly extends JavaPlugin {
             String current = Files.exists(marker)
                     ? Files.readString(marker, StandardCharsets.UTF_8).trim()
                     : null;
-            // 語言沒變、且設定檔已含所有最新鍵 → 不需重寫；缺新鍵時自動重生以補上預設並完成無縫升級
-            boolean missingKeys = !getConfig().contains("flight-allowed")
-                    || !getConfig().contains("vertical-column-check")
-                    || !getConfig().contains("double-tap-fall-mode")
-                    || !getConfig().contains("updater");
-            if (language.equals(current) && !missingKeys) return;
 
             String resource = language.equalsIgnoreCase("en") ? "config.yml" : "config_" + language + ".yml";
             InputStream in = getResource(resource);
@@ -231,16 +225,28 @@ public class AFly extends JavaPlugin {
 
             YamlConfiguration template = YamlConfiguration.loadConfiguration(
                     new InputStreamReader(in, StandardCharsets.UTF_8));
-            // 把使用者目前的設定值套到語言模板上（保留註解、換成該語言）
+
+            // 必須使用 contains(key, true) 忽略 JAR 預設值，才能真實偵測磁碟上的 config.yml 是否缺漏新版鍵
+            boolean missingKeys = false;
+            for (String key : template.getKeys(true)) {
+                if (!template.isConfigurationSection(key) && !getConfig().contains(key, true)) {
+                    missingKeys = true;
+                    break;
+                }
+            }
+            if (language.equals(current) && !missingKeys) return;
+
+            // 把使用者目前的設定值套到語言模板上（保留註解、換成該語言，新鍵保留模板預設值）
             for (String key : getConfig().getKeys(true)) {
-                if (!getConfig().isConfigurationSection(key)) {
+                if (!getConfig().isConfigurationSection(key) && getConfig().isSet(key)) {
                     template.set(key, getConfig().get(key));
                 }
             }
             template.save(new File(getDataFolder(), "config.yml"));
             Files.writeString(marker, language, StandardCharsets.UTF_8);
+            reloadConfig();
         } catch (Exception e) {
-            getComponentLogger().warn("無法切換 config.yml 語言：{}", e.getMessage());
+            getComponentLogger().warn("無法切換或升級 config.yml：{}", e.getMessage());
         }
     }
 
