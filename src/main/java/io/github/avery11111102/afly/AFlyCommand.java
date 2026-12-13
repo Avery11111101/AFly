@@ -34,10 +34,22 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "help" -> sendHelp(sender);
             case "info" -> sendInfo(sender);
-            case "on" -> toggle(sender, true);
-            case "off" -> toggle(sender, false);
-            case "summary" -> prefSummary(sender, args);
-            case "notify" -> prefNotify(sender, args);
+            case "on" -> {
+                if (notUse(sender)) break;
+                toggle(sender, true);
+            }
+            case "off" -> {
+                if (notUse(sender)) break;
+                toggle(sender, false);
+            }
+            case "summary" -> {
+                if (notUse(sender)) break;
+                prefSummary(sender, args);
+            }
+            case "notify" -> {
+                if (notUse(sender)) break;
+                prefNotify(sender, args);
+            }
             case "check" -> {
                 if (notAdmin(sender)) break;
                 checkPlayers(sender, args);
@@ -65,9 +77,18 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
                 if (notAdmin(sender)) break;
                 handleUpdate(sender, args);
             }
-            case "version", "ver" -> plugin.updateService().fetchVersionInfo(sender);
+            case "version", "ver" -> {
+                if (notAdmin(sender)) break;
+                plugin.updateService().fetchVersionInfo(sender);
+            }
             default -> sender.sendMessage(plugin.lang().component("unknown-arg", Map.of("arg", sub)));
         }
+        return true;
+    }
+
+    private boolean notUse(CommandSender sender) {
+        if (sender.hasPermission(AFly.USE_PERM) || sender.hasPermission(AFly.ADMIN_PERM)) return false;
+        sender.sendMessage(plugin.lang().component("no-permission"));
         return true;
     }
 
@@ -202,7 +223,15 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args[1].equalsIgnoreCase("download")) {
-            String channel = (args.length >= 3) ? args[2] : null;
+            String channel = null;
+            if (args.length >= 3) {
+                String c = args[2].toLowerCase(Locale.ROOT);
+                if (!c.equals("release") && !c.equals("beta")) {
+                    sender.sendMessage("§c用法: /afly update [check|download [release|beta]]");
+                    return;
+                }
+                channel = c;
+            }
             plugin.updateService().downloadUpdate(channel, sender, null);
             return;
         }
@@ -219,13 +248,20 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            List<String> opts = new ArrayList<>(Arrays.asList("on", "off", "info", "help", "summary", "notify", "version"));
+            List<String> opts = new ArrayList<>(Arrays.asList("info", "help"));
+            if (sender.hasPermission(AFly.USE_PERM) || sender.hasPermission(AFly.ADMIN_PERM)) {
+                opts.add("on");
+                opts.add("off");
+                opts.add("summary");
+                opts.add("notify");
+            }
             if (sender.hasPermission(AFly.ADMIN_PERM)) {
                 opts.add("check");
                 opts.add("adminnotify");
                 opts.add("reload");
                 opts.add("lang");
                 opts.add("update");
+                opts.add("version");
             }
             return filter(opts, args[0]);
         }

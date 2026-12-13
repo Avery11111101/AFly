@@ -38,6 +38,7 @@ import java.util.UUID;
  */
 public class AFly extends JavaPlugin {
 
+    public static final String USE_PERM = "afly.use";
     public static final String BYPASS_PERM = "fly.charge.bypass";
     public static final String ADMIN_PERM = "afly.admin";
 
