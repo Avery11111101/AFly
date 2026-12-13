@@ -139,8 +139,19 @@ public class FlightListener implements Listener {
         if (!plugin.flyEnabled().contains(id)) return;
         if (!plugin.chargedModes().contains(p.getGameMode())) return;
 
-        // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中
+        // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中（先確認餘額足夠）
         if (event.isFlying()) {
+            if (!plugin.hasSufficientBalance(p)) {
+                event.setCancelled(true);
+                p.setFlying(false);
+                p.setAllowFlight(false);
+                plugin.flyEnabled().remove(id);
+                plugin.blockedFlight().remove(id);
+                plugin.clearIntentionalFall(id);
+                plugin.clearNonFlightFall(id);
+                p.sendMessage(plugin.lang().component("insufficient"));
+                return;
+            }
             plugin.clearIntentionalFall(id);
             plugin.clearNonFlightFall(id);
             plugin.markActiveFlying(id);

@@ -481,6 +481,29 @@ public class AFly extends JavaPlugin {
         return zoneAllowed(inRes);
     }
 
+    /** 計算玩家當前位置的單次飛行費率（自己領地算 costRes，其餘算 costWild）。 */
+    public double currentFlightCost(Player p) {
+        Object res = residence.getResidence(p.getLocation(), verticalColumnCheck);
+        if (res != null) {
+            UUID ownerUUID = residence.ownerUUIDOf(res);
+            boolean own = (ownerUUID != null)
+                    ? ownerUUID.equals(p.getUniqueId())
+                    : p.getName().equalsIgnoreCase(residence.ownerOf(res));
+            if (own) return Math.max(0.0, costRes);
+        }
+        return Math.max(0.0, costWild);
+    }
+
+    /** 玩家是否具備足夠餘額支付當前位置的至少一個計費週期（或免付費）。 */
+    public boolean hasSufficientBalance(Player p) {
+        if (p.hasPermission(BYPASS_PERM) || !chargedModes.contains(p.getGameMode())) {
+            return true;
+        }
+        double cost = currentFlightCost(p);
+        if (cost <= 0.0) return true;
+        return economy != null && economy.getBalance(p) >= cost;
+    }
+
     /**
      * 伺服器端實體碰撞判定：判斷玩家是否處於地面（或液體/攀爬物上）。
      * 摒棄 MC 26.1+ 已廢棄的客戶端回報方法 Player#isOnGround()。

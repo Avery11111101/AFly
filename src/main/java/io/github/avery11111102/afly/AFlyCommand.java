@@ -111,6 +111,10 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
         }
         UUID id = p.getUniqueId();
         if (on) {
+            if (!plugin.hasSufficientBalance(p)) {
+                p.sendMessage(plugin.lang().component("insufficient"));
+                return;
+            }
             plugin.flyEnabled().add(id);
             boolean allowed = plugin.flightAllowedAt(p);
             p.setAllowFlight(allowed);

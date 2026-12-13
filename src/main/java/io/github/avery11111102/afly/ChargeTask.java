@@ -158,11 +158,18 @@ public class ChargeTask implements Runnable {
             plugin.lastZone().put(id, zoneKey);
 
             // 扣款
+            double safeCost = Math.max(0.0, cost);
             double balance = plugin.economy().getBalance(p);
-            if (balance >= cost) {
-                plugin.economy().withdrawPlayer(p, cost);
-                plugin.addSpent(id, cost);
-                sendActionBar(p, zone, name, cost);
+            boolean paid = safeCost == 0.0;
+            if (safeCost > 0.0 && balance >= safeCost) {
+                var resp = plugin.economy().withdrawPlayer(p, safeCost);
+                paid = resp != null && resp.transactionSuccess();
+            }
+            if (paid) {
+                if (safeCost > 0.0) {
+                    plugin.addSpent(id, safeCost);
+                }
+                sendActionBar(p, zone, name, safeCost);
             } else {
                 p.sendMessage(plugin.lang().component("insufficient"));
                 plugin.protectNextFall(id); // 沒錢被迫落地 → 系統造成，免摔傷
