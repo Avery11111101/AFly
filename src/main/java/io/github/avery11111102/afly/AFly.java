@@ -31,13 +31,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AFly — 依 Residence 領地內外差異化收費的「付費飛行」原生插件。
  * 作者：avery11111102
  */
-public class AFly extends JavaPlugin {
+public class AFly extends JavaPlugin implements FlightContext {
 
+    public static final String USE_PERM = "afly.use";
     public static final String BYPASS_PERM = "fly.charge.bypass";
     public static final String ADMIN_PERM = "afly.admin";
 
@@ -63,26 +65,25 @@ public class AFly extends JavaPlugin {
     private DoubleTapFallMode doubleTapFallMode = DoubleTapFallMode.KEEP_FLYING;
 
     // 目前因「禁飛區」被擋下飛行的玩家（用於去重提示 + 回到可飛區自動恢復）
-    private final Set<UUID> blockedFlight = new HashSet<>();
+    private final Set<UUID> blockedFlight = ConcurrentHashMap.newKeySet();
 
     // 摔落傷害保護：系統造成的墜落（被擋下/沒錢/邊界拉下）給予一次性免傷
-    private final Map<UUID, Long> fallProtectUntil = new HashMap<>();
+    private final FallProtectionState fallProtection = new FallProtectionState();
     // 玩家「自行」在半空雙擊關閉飛行後，處於自願墜落中的狀態（直到重新起飛、落地或離線）
-    private final Set<UUID> intentionalFall = new HashSet<>();
+    private final Set<UUID> intentionalFall = ConcurrentHashMap.newKeySet();
     // 未起飛卻從高處墜落（超過 2.5 格）的玩家：暫時收回 allowFlight 以正常結算摔落傷害
-    private final Map<UUID, Double> nonFlightPeakY = new HashMap<>();
-    private final Set<UUID> unprotectedFall = new HashSet<>();
-    private static final long FALL_PROTECT_MS = 6000L;
+    private final Map<UUID, Double> nonFlightPeakY = new ConcurrentHashMap<>();
+    private final Set<UUID> unprotectedFall = ConcurrentHashMap.newKeySet();
 
     // 執行期狀態
-    private final Set<UUID> flyEnabled = new HashSet<>();
-    private final Set<UUID> activeFlying = new HashSet<>();
-    private final Set<UUID> wasFlying = new HashSet<>();
-    private final Map<UUID, String> lastZone = new HashMap<>();
+    private final Set<UUID> flyEnabled = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> activeFlying = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> wasFlying = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, String> lastZone = new ConcurrentHashMap<>();
 
     // 飛行明細：本次飛行起始時間（毫秒）與累計花費
-    private final Map<UUID, Long> flightStart = new HashMap<>();
-    private final Map<UUID, Double> flightSpent = new HashMap<>();
+    private final Map<UUID, Long> flightStart = new ConcurrentHashMap<>();
+    private final Map<UUID, Double> flightSpent = new ConcurrentHashMap<>();
 
     private PlayerData playerData;
     private ChargeTask chargeTask;
@@ -136,6 +137,13 @@ public class AFly extends JavaPlugin {
             scheduledTask.cancel();
             scheduledTask = null;
         }
+        for (UUID id : flyEnabled) {
+            Player p = getServer().getPlayer(id);
+            if (p != null && chargedModes.contains(p.getGameMode())) {
+                p.setFlying(false);
+                p.setAllowFlight(false);
+            }
+        }
         if (playerData != null) playerData.save();
         flyEnabled.clear();
         wasFlying.clear();
@@ -143,7 +151,7 @@ public class AFly extends JavaPlugin {
         flightStart.clear();
         flightSpent.clear();
         blockedFlight.clear();
-        fallProtectUntil.clear();
+        fallProtection.clearAll();
         intentionalFall.clear();
     }
 
@@ -153,8 +161,8 @@ public class AFly extends JavaPlugin {
         FileConfiguration c = getConfig();
 
         intervalTicks = Math.max(1L, c.getLong("interval-ticks", 20L));
-        costWild = c.getDouble("cost.wilderness", 5.0);
-        costRes = c.getDouble("cost.residence", 1.0);
+        costWild = sanitizeCost("cost.wilderness", c.getDouble("cost.wilderness", 5.0), 5.0);
+        costRes = sanitizeCost("cost.residence", c.getDouble("cost.residence", 1.0), 1.0);
         notifyOwner = c.getBoolean("notify-owner", true);
         showBalance = c.getBoolean("actionbar-show-balance", true);
 
@@ -189,6 +197,10 @@ public class AFly extends JavaPlugin {
         }
 
         String language = c.getString("language", "en");
+        if (!Lang.isValidLanguageCode(language)) {
+            getComponentLogger().warn("config.yml 中 language 格式無效：{}，已回退為 en。", language);
+            language = "en";
+        }
         applyLocalizedConfig(language);
         lang.load(language);
 
@@ -220,15 +232,17 @@ public class AFly extends JavaPlugin {
                     : null;
 
             String resource = language.equalsIgnoreCase("en") ? "config.yml" : "config_" + language + ".yml";
-            InputStream in = getResource(resource);
-            if (in == null) {
-                // 無對應語言模板：保留現有 config，僅記錄避免重複嘗試
-                Files.writeString(marker, language, StandardCharsets.UTF_8);
-                return;
+            YamlConfiguration template;
+            try (InputStream in = getResource(resource)) {
+                if (in == null) {
+                    // 無對應語言模板：保留現有 config，僅記錄避免重複嘗試
+                    Files.writeString(marker, language, StandardCharsets.UTF_8);
+                    return;
+                }
+                try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                    template = YamlConfiguration.loadConfiguration(reader);
+                }
             }
-
-            YamlConfiguration template = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(in, StandardCharsets.UTF_8));
 
             // 必須使用 contains(key, true) 忽略 JAR 預設值，才能真實偵測磁碟上的 config.yml 是否缺漏新版鍵
             boolean missingKeys = false;
@@ -263,9 +277,20 @@ public class AFly extends JavaPlugin {
         return economy != null;
     }
 
+    private double sanitizeCost(String key, double value, double fallback) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            getComponentLogger().warn("config.yml 中 {} 數值無效 ({})，已回退為 {}", key, value, fallback);
+            return fallback;
+        }
+        return value;
+    }
+
     /** 金額格式化：整數不顯示小數，否則保留兩位。 */
     public String fmt(double d) {
-        if (d == Math.floor(d) && !Double.isInfinite(d)) {
+        if (!Double.isFinite(d)) {
+            return "0";
+        }
+        if (d == Math.floor(d)) {
             return String.valueOf((long) d);
         }
         return String.format(Locale.US, "%.2f", d);
@@ -321,6 +346,10 @@ public class AFly extends JavaPlugin {
 
     /** 遊戲內語言切換：寫入 config 的 language，重生本地化 config.yml 並重載。 */
     public void setLanguage(String language) {
+        if (!Lang.isValidLanguageCode(language)) {
+            getComponentLogger().warn("已拒絕無效的語言代碼：{}", language);
+            return;
+        }
         getConfig().set("language", language);
         saveConfig();
         reloadAll();
@@ -340,19 +369,22 @@ public class AFly extends JavaPlugin {
 
     /** 標記：此玩家接下來的墜落屬「系統造成」，給予一次性免傷。 */
     public void protectNextFall(UUID id) {
-        fallProtectUntil.put(id, System.currentTimeMillis() + FALL_PROTECT_MS);
+        fallProtection.protectNextFall(id);
+    }
+
+    /** 清除玩家的系統摔落保護標記。 */
+    public void clearFallProtection(UUID id) {
+        fallProtection.clearFallProtection(id);
     }
 
     /** 消耗一次摔落保護（仍在時效內回傳 true）。 */
     public boolean consumeFallProtection(UUID id) {
-        Long until = fallProtectUntil.remove(id);
-        return until != null && until >= System.currentTimeMillis();
+        return fallProtection.consumeFallProtection(id);
     }
 
     /** 玩家是否仍處於系統摔落保護時效內。 */
     public boolean isFallProtected(UUID id) {
-        Long until = fallProtectUntil.get(id);
-        return until != null && until >= System.currentTimeMillis();
+        return fallProtection.isFallProtected(id);
     }
 
     /** 記錄玩家已實際進入飛行狀態（用於區分跨界被拉下與單純起跳）。 */
@@ -445,6 +477,29 @@ public class AFly extends JavaPlugin {
         if (!worldAllowed(p.getWorld().getName())) return false;
         boolean inRes = residence.getResidence(p.getLocation(), verticalColumnCheck) != null;
         return zoneAllowed(inRes);
+    }
+
+    /** 計算玩家當前位置的單次飛行費率（自己領地算 costRes，其餘算 costWild）。 */
+    public double currentFlightCost(Player p) {
+        Object res = residence.getResidence(p.getLocation(), verticalColumnCheck);
+        if (res != null) {
+            UUID ownerUUID = residence.ownerUUIDOf(res);
+            boolean own = (ownerUUID != null)
+                    ? ownerUUID.equals(p.getUniqueId())
+                    : p.getName().equalsIgnoreCase(residence.ownerOf(res));
+            if (own) return Math.max(0.0, costRes);
+        }
+        return Math.max(0.0, costWild);
+    }
+
+    /** 玩家是否具備足夠餘額支付當前位置的至少一個計費週期（或免付費）。 */
+    public boolean hasSufficientBalance(Player p) {
+        if (p.hasPermission(BYPASS_PERM) || !chargedModes.contains(p.getGameMode())) {
+            return true;
+        }
+        double cost = currentFlightCost(p);
+        if (cost <= 0.0) return true;
+        return economy != null && economy.getBalance(p) >= cost;
     }
 
     /**

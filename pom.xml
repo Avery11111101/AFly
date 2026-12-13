@@ -29,11 +29,11 @@
     </repositories>
 
     <dependencies>
-        <!-- Paper API（伺服器執行期提供）：MC 26.3 -->
+        <!-- Paper API（伺服器執行期提供）：MC 26.4（plugin.yml 維持 api-version: 26.1 以相容 26.1~26.4） -->
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>26.3.build.140-beta</version>
+            <version>26.4.build.65-alpha</version>
             <scope>provided</scope>
         </dependency>
 

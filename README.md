@@ -4,8 +4,8 @@
 
 📥 **Download on [Modrinth](https://modrinth.com/plugin/afly)**
 
-> ✅ **Supported Minecraft versions: 26.1 - 26.3** (Paper, Java 25 runtime)
-> Built against `paper-api 26.3.build.140-beta` with `api-version: 26.1`; works on Paper 26.1, 26.2, 26.3 and forks (Purpur etc.).
+> ✅ **Supported Minecraft versions: 26.1 - 26.4** (Paper, Java 25 runtime)
+> Built against `paper-api 26.4.build.65-alpha` with `api-version: 26.1`; works on Paper 26.1, 26.2, 26.3, 26.4 and forks (Purpur etc.).
 
 > A lightweight **Paper plugin** that charges players money per second while flying, with different rates inside vs. outside [Residence](https://github.com/Zrips/Residence) regions. Named after its command, `/afly`.
 

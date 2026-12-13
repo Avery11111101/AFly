@@ -4,8 +4,8 @@
 
 📥 **前往 [Modrinth](https://modrinth.com/plugin/afly) 下載**
 
-> ✅ **目前支援的 Minecraft 版本：26.1 - 26.3**（Paper，伺服器需 Java 25）
-> 編譯依據 `paper-api 26.3.build.140-beta`（`api-version: 26.1`）；相容 Paper 26.1、26.2、26.3 與其分支（Purpur 等）。
+> ✅ **目前支援的 Minecraft 版本：26.1 - 26.4**（Paper，伺服器需 Java 25）
+> 編譯依據 `paper-api 26.4.build.65-alpha`（`api-version: 26.1`）；相容 Paper 26.1、26.2、26.3、26.4 與其分支（Purpur 等）。
 
 > 一個輕量的 **Paper 插件**：玩家飛行時依所在位置每秒扣款，[Residence](https://github.com/Zrips/Residence) 領地內外費率不同。名稱取自指令 `/afly`。
 

@@ -17,7 +17,7 @@ public enum DoubleTapFallMode {
     ALLOW_NO_DAMAGE;
 
     /**
-     * 從設定檔字串解析模式，無效值會回傳 {@link #KEEP_FLYING}。
+     * 從設定檔字串解析模式，空值或 null 會回傳 {@link #KEEP_FLYING}，未知的非空字串會回傳 {@code null}。
      */
     public static DoubleTapFallMode fromConfig(String value) {
         if (value == null || value.isBlank()) {

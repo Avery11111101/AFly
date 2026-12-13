@@ -1,0 +1,10 @@
+target/
+dist/
+release_notes.md
+README.AI.md
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
