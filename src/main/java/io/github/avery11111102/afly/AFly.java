@@ -137,6 +137,13 @@ public class AFly extends JavaPlugin {
             scheduledTask.cancel();
             scheduledTask = null;
         }
+        for (UUID id : flyEnabled) {
+            Player p = getServer().getPlayer(id);
+            if (p != null && chargedModes.contains(p.getGameMode())) {
+                p.setFlying(false);
+                p.setAllowFlight(false);
+            }
+        }
         if (playerData != null) playerData.save();
         flyEnabled.clear();
         wasFlying.clear();
@@ -363,6 +370,11 @@ public class AFly extends JavaPlugin {
     /** 標記：此玩家接下來的墜落屬「系統造成」，給予一次性免傷。 */
     public void protectNextFall(UUID id) {
         fallProtectUntil.put(id, System.currentTimeMillis() + FALL_PROTECT_MS);
+    }
+
+    /** 清除玩家的系統摔落保護標記。 */
+    public void clearFallProtection(UUID id) {
+        fallProtectUntil.remove(id);
     }
 
     /** 消耗一次摔落保護（仍在時效內回傳 true）。 */

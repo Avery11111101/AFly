@@ -5,6 +5,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -103,12 +104,31 @@ public class FlightListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        UUID id = event.getPlayer().getUniqueId();
-        // 玩家離線：清掉所有暫存狀態，避免 UUID 殘留在記憶體 Map 裡
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        boolean wasEnabled = plugin.flyEnabled().remove(id);
+        // 離線時收回生存/冒險模式的 allowFlight，避免寫入玩家存檔導致重登永久免費飛行
+        if ((wasEnabled || plugin.blockedFlight().contains(id)) && plugin.chargedModes().contains(p.getGameMode())) {
+            p.setFlying(false);
+            p.setAllowFlight(false);
+        }
         plugin.blockedFlight().remove(id);
-        plugin.flyEnabled().remove(id);
         plugin.clearIntentionalFall(id);
+        plugin.clearFallProtection(id);
         plugin.clearSession(id);
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        UUID id = p.getUniqueId();
+        plugin.clearIntentionalFall(id);
+        plugin.clearFallProtection(id);
+        plugin.clearSession(id);
+        plugin.blockedFlight().remove(id);
+        if (plugin.flyEnabled().contains(id) && plugin.chargedModes().contains(p.getGameMode())) {
+            p.setFlying(false);
+        }
     }
 
     /** 依 double-tap-fall-mode 設定處理玩家雙擊切換飛行的行為。 */
