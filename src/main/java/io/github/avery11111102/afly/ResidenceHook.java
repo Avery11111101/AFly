@@ -33,6 +33,7 @@ public class ResidenceHook {
     private boolean managerIsStatic;
 
     private Method getByLoc;
+    private volatile boolean loggedQueryError = false;
     private Method getName;
     private Method getOwner;
     private Method getOwnerUUID;
@@ -124,6 +125,10 @@ public class ResidenceHook {
         try {
             return managerIsStatic ? getManagerMethod.invoke(null) : getManagerMethod.invoke(managerTarget);
         } catch (Throwable t) {
+            if (!loggedQueryError) {
+                loggedQueryError = true;
+                plugin.getComponentLogger().warn("取得 ResidenceManager 實例失敗: {}", t.getMessage());
+            }
             return null;
         }
     }
@@ -134,11 +139,15 @@ public class ResidenceHook {
         try {
             Object manager = getManagerInstance();
             if (manager == null) return null;
-            if (getByLoc == null) {
+            if (getByLoc == null || !getByLoc.getDeclaringClass().isAssignableFrom(manager.getClass())) {
                 getByLoc = manager.getClass().getMethod("getByLoc", Location.class);
             }
             return getByLoc.invoke(manager, loc);
         } catch (Throwable t) {
+            if (!loggedQueryError) {
+                loggedQueryError = true;
+                plugin.getComponentLogger().warn("查詢 Residence 領地座標失敗: {}", t.getMessage());
+            }
             return null;
         }
     }
