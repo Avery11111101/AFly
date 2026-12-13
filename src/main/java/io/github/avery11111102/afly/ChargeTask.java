@@ -43,8 +43,10 @@ public class ChargeTask implements Runnable {
             if (plugin.wasFlying().contains(id) && !p.isFlying()) {
                 boolean midAir = !plugin.isPlayerOnGround(p);
                 plugin.endFlight(p);
-                // 半空中被放下、且不是玩家自願雙擊停飛 → 視為系統造成的墜落，免摔傷
-                if (midAir && !plugin.isIntentionalFall(id)) {
+                // 半空中被放下、且不是玩家自願雙擊停飛（亦非鞘翅/載具/切換非收費模式） → 視為系統造成的墜落，免摔傷
+                if (midAir && !plugin.isIntentionalFall(id)
+                        && !p.isGliding() && !p.isInsideVehicle()
+                        && plugin.chargedModes().contains(p.getGameMode())) {
                     plugin.protectNextFall(id);
                 }
                 // 未開啟「跨界維持飛行」且是半空中非自願掉下來 → 提示可重新飛
@@ -54,6 +56,7 @@ public class ChargeTask implements Runnable {
                 if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
                     plugin.clearNonFlightFall(id);
+                    plugin.clearFallProtection(id);
                     if (plugin.chargedModes().contains(p.getGameMode())
                             && plugin.flightAllowedAt(p)
                             && !p.getAllowFlight()) {
@@ -97,6 +100,7 @@ public class ChargeTask implements Runnable {
                 if (plugin.isFallEnded(p)) {
                     plugin.clearIntentionalFall(id);
                     plugin.clearNonFlightFall(id);
+                    plugin.clearFallProtection(id);
                 }
                 if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
                     p.setAllowFlight(true);

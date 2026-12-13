@@ -1,11 +1,14 @@
 package io.github.avery11111102.afly;
 
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -75,6 +78,7 @@ public class FlightListener implements Listener {
         if (plugin.isFallEnded(p)) {
             plugin.clearIntentionalFall(id);
             plugin.clearNonFlightFall(id);
+            plugin.clearFallProtection(id);
         }
         if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
             p.setAllowFlight(true);
@@ -128,6 +132,49 @@ public class FlightListener implements Listener {
         plugin.blockedFlight().remove(id);
         if (plugin.flyEnabled().contains(id) && plugin.chargedModes().contains(p.getGameMode())) {
             p.setFlying(false);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        if (!plugin.flyEnabled().contains(id) || !plugin.chargedModes().contains(p.getGameMode())) return;
+
+        if (!plugin.flightAllowedAt(p)) {
+            plugin.clearIntentionalFall(id);
+            plugin.clearActiveFlying(id);
+            plugin.clearNonFlightFall(id);
+            if (p.isFlying()) {
+                p.setFlying(false);
+                plugin.protectNextFall(id);
+                plugin.endFlight(p);
+            }
+            p.setAllowFlight(false);
+            if (plugin.blockedFlight().add(id)) {
+                p.sendMessage(plugin.lang().component("no-fly-here"));
+            }
+        } else if (plugin.blockedFlight().remove(id)) {
+            p.setAllowFlight(true);
+            p.sendMessage(plugin.lang().component("flight-resumed"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameModeChange(PlayerGameModeChangeEvent event) {
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        if (!plugin.flyEnabled().contains(id)) return;
+
+        GameMode nextMode = event.getNewGameMode();
+        if (!plugin.chargedModes().contains(nextMode)
+                && nextMode != GameMode.CREATIVE
+                && nextMode != GameMode.SPECTATOR) {
+            plugin.endFlight(p);
+            plugin.clearIntentionalFall(id);
+            plugin.clearFallProtection(id);
+            p.setFlying(false);
+            p.setAllowFlight(false);
         }
     }
 
