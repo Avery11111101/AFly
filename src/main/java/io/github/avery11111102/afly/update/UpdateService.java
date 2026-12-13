@@ -422,7 +422,11 @@ public final class UpdateService {
                     File pluginsFolder = plugin.getDataFolder().getParentFile();
                     File currentJar = plugin.getPluginFile();
                     String currentJarName = currentJar.getName();
-                    String targetJarName = target.assetName() != null ? target.assetName() : currentJarName;
+                    String rawTargetName = target.assetName() != null ? target.assetName() : currentJarName;
+                    String targetJarName = sanitizeJarFileName(rawTargetName);
+                    if (targetJarName == null) {
+                        throw new SecurityException("遠端更新檔名包含不合法的路徑或字元");
+                    }
 
                     File tempFile = new File(pluginsFolder, ".afly_download.part");
                     if (tempFile.exists()) {
@@ -454,6 +458,10 @@ public final class UpdateService {
                     if (!tempFile.exists() || tempFile.length() == 0) {
                         throw new IllegalStateException("下載檔案為空或寫入失敗！");
                     }
+                    if (target.assetSize() > 0 && tempFile.length() != target.assetSize()) {
+                        tempFile.delete();
+                        throw new IOException("下載檔案大小與預期不符 (" + tempFile.length() + " != " + target.assetSize() + ")");
+                    }
 
                     // 2. 執行外掛檔案取代邏輯
                     boolean directReplaced = false;
@@ -477,9 +485,14 @@ public final class UpdateService {
                         }
                     } else {
                         // 情況 B：新舊檔名不同（例如舊版 AFly-1.6.0-beta1.jar，新版 AFly-1.6.0.jar）
-                        File targetFile = new File(pluginsFolder, targetJarName);
+                        Path pluginsRoot = pluginsFolder.toPath().toAbsolutePath().normalize();
+                        Path targetPath = pluginsRoot.resolve(targetJarName).normalize();
+                        if (!targetPath.startsWith(pluginsRoot) || !targetPath.getParent().equals(pluginsRoot)) {
+                            tempFile.delete();
+                            throw new SecurityException("目標更新檔案路徑超出 plugins 目錄範圍");
+                        }
                         // 新檔未被 JVM 開啟，在 Windows 下可直接成功寫入！
-                        Files.move(tempFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        Files.move(tempFile.toPath(), targetPath, StandardCopyOption.REPLACE_EXISTING);
                         directReplaced = true;
 
                         // 清除舊外掛檔案：能刪除則立即刪除，若 Windows 鎖定則標記於關機/重啟時刪除
@@ -755,6 +768,24 @@ public final class UpdateService {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    public static String sanitizeJarFileName(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String trimmed = rawName.trim();
+        if (trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("..")) {
+            return null;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+                return null;
+            }
+        }
+        if (!trimmed.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+            return null;
+        }
+        return Path.of(trimmed).getFileName().toString();
     }
 
     public static String sanitizeText(String input) {
