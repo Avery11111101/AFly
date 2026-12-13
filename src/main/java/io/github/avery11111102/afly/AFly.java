@@ -154,8 +154,8 @@ public class AFly extends JavaPlugin {
         FileConfiguration c = getConfig();
 
         intervalTicks = Math.max(1L, c.getLong("interval-ticks", 20L));
-        costWild = c.getDouble("cost.wilderness", 5.0);
-        costRes = c.getDouble("cost.residence", 1.0);
+        costWild = sanitizeCost("cost.wilderness", c.getDouble("cost.wilderness", 5.0), 5.0);
+        costRes = sanitizeCost("cost.residence", c.getDouble("cost.residence", 1.0), 1.0);
         notifyOwner = c.getBoolean("notify-owner", true);
         showBalance = c.getBoolean("actionbar-show-balance", true);
 
@@ -190,6 +190,10 @@ public class AFly extends JavaPlugin {
         }
 
         String language = c.getString("language", "en");
+        if (!Lang.isValidLanguageCode(language)) {
+            getComponentLogger().warn("config.yml 中 language 格式無效：{}，已回退為 en。", language);
+            language = "en";
+        }
         applyLocalizedConfig(language);
         lang.load(language);
 
@@ -221,15 +225,17 @@ public class AFly extends JavaPlugin {
                     : null;
 
             String resource = language.equalsIgnoreCase("en") ? "config.yml" : "config_" + language + ".yml";
-            InputStream in = getResource(resource);
-            if (in == null) {
-                // 無對應語言模板：保留現有 config，僅記錄避免重複嘗試
-                Files.writeString(marker, language, StandardCharsets.UTF_8);
-                return;
+            YamlConfiguration template;
+            try (InputStream in = getResource(resource)) {
+                if (in == null) {
+                    // 無對應語言模板：保留現有 config，僅記錄避免重複嘗試
+                    Files.writeString(marker, language, StandardCharsets.UTF_8);
+                    return;
+                }
+                try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                    template = YamlConfiguration.loadConfiguration(reader);
+                }
             }
-
-            YamlConfiguration template = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(in, StandardCharsets.UTF_8));
 
             // 必須使用 contains(key, true) 忽略 JAR 預設值，才能真實偵測磁碟上的 config.yml 是否缺漏新版鍵
             boolean missingKeys = false;
@@ -264,9 +270,20 @@ public class AFly extends JavaPlugin {
         return economy != null;
     }
 
+    private double sanitizeCost(String key, double value, double fallback) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            getComponentLogger().warn("config.yml 中 {} 數值無效 ({})，已回退為 {}", key, value, fallback);
+            return fallback;
+        }
+        return value;
+    }
+
     /** 金額格式化：整數不顯示小數，否則保留兩位。 */
     public String fmt(double d) {
-        if (d == Math.floor(d) && !Double.isInfinite(d)) {
+        if (!Double.isFinite(d)) {
+            return "0";
+        }
+        if (d == Math.floor(d)) {
             return String.valueOf((long) d);
         }
         return String.format(Locale.US, "%.2f", d);
@@ -322,6 +339,10 @@ public class AFly extends JavaPlugin {
 
     /** 遊戲內語言切換：寫入 config 的 language，重生本地化 config.yml 並重載。 */
     public void setLanguage(String language) {
+        if (!Lang.isValidLanguageCode(language)) {
+            getComponentLogger().warn("已拒絕無效的語言代碼：{}", language);
+            return;
+        }
         getConfig().set("language", language);
         saveConfig();
         reloadAll();

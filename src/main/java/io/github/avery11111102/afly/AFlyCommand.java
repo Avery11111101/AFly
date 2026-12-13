@@ -70,8 +70,14 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
                             Map.of("langs", String.join(", ", plugin.availableLanguages()))));
                     break;
                 }
-                plugin.setLanguage(args[1]);
-                sender.sendMessage(plugin.lang().component("lang-changed", Map.of("lang", args[1])));
+                String targetLang = args[1];
+                if (!Lang.isValidLanguageCode(targetLang) || !plugin.availableLanguages().contains(targetLang)) {
+                    sender.sendMessage(plugin.lang().component("lang-usage",
+                            Map.of("langs", String.join(", ", plugin.availableLanguages()))));
+                    break;
+                }
+                plugin.setLanguage(targetLang);
+                sender.sendMessage(plugin.lang().component("lang-changed", Map.of("lang", targetLang)));
             }
             case "update" -> {
                 if (notAdmin(sender)) break;
