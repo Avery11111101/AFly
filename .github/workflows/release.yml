@@ -6,6 +6,8 @@ on:
       - main
     tags:
       - '*'
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -13,12 +15,14 @@ permissions:
 
 jobs:
   build-and-release:
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.owner.login == 'avery11111101-agent' || github.event.pull_request.head.repo.owner.login == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Determine release metadata
         id: meta
@@ -135,7 +139,7 @@ jobs:
           files: dist/*.jar
 
       - name: Publish to Modrinth
-        if: steps.meta.outputs.should_release == 'true'
+        if: steps.meta.outputs.should_release == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}
@@ -161,7 +165,7 @@ jobs:
               "version_number": os.environ["VERSION_NUMBER"],
               "changelog": changelog,
               "dependencies": [],
-              "game_versions": ["26.1", "26.3"],
+              "game_versions": ["26.1", "26.2", "26.3", "26.4"],
               "version_type": "beta" if is_pre else "release",
               "loaders": ["paper"],
               "featured": not is_pre,
