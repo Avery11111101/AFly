@@ -125,13 +125,13 @@ public final class UpdateService {
 
             if (hasOfficial) {
                 plugin.getComponentLogger().info("🌟 發現新正式穩定版: {} ({})",
-                        catalog.latestOfficial().tagName(), catalog.latestOfficial().name());
-                plugin.getComponentLogger().info("   頁面: {}", catalog.latestOfficial().htmlUrl());
+                        sanitizeText(catalog.latestOfficial().tagName()), sanitizeText(catalog.latestOfficial().name()));
+                plugin.getComponentLogger().info("   頁面: {}", sanitizeUrlForDisplay(catalog.latestOfficial().htmlUrl()));
             }
             if (hasBeta) {
                 plugin.getComponentLogger().info("🧪 發現新搶先測試版: {} ({})",
-                        catalog.latestBeta().tagName(), catalog.latestBeta().name());
-                plugin.getComponentLogger().info("   頁面: {}", catalog.latestBeta().htmlUrl());
+                        sanitizeText(catalog.latestBeta().tagName()), sanitizeText(catalog.latestBeta().name()));
+                plugin.getComponentLogger().info("   頁面: {}", sanitizeUrlForDisplay(catalog.latestBeta().htmlUrl()));
             }
 
             if (autoDownload && (hasOfficial || hasBeta)) {
@@ -190,16 +190,15 @@ public final class UpdateService {
                     if (!elem.isJsonObject()) continue;
                     JsonObject obj = elem.getAsJsonObject();
 
-                    boolean draft = obj.has("draft") && obj.get("draft").getAsBoolean();
+                    boolean draft = getBooleanField(obj, "draft");
                     if (draft) continue;
 
-                    boolean prerelease = obj.has("prerelease") && obj.get("prerelease").getAsBoolean();
-                    String tagName = obj.has("tag_name") ? obj.get("tag_name").getAsString() : "";
-                    String name = obj.has("name") && !obj.get("name").isJsonNull() ? obj.get("name").getAsString() : tagName;
-                    String body = obj.has("body") && !obj.get("body").isJsonNull() ? obj.get("body").getAsString() : "";
-                    String htmlUrl = obj.has("html_url") ? obj.get("html_url").getAsString() : "";
-                    String publishedAt = obj.has("published_at") && !obj.get("published_at").isJsonNull()
-                            ? obj.get("published_at").getAsString() : "";
+                    boolean prerelease = getBooleanField(obj, "prerelease");
+                    String tagName = sanitizeText(getStringField(obj, "tag_name", ""));
+                    String name = sanitizeText(getStringField(obj, "name", tagName));
+                    String body = getStringField(obj, "body", "");
+                    String htmlUrl = sanitizeUrlForDisplay(getStringField(obj, "html_url", ""));
+                    String publishedAt = sanitizeText(getStringField(obj, "published_at", ""));
 
                     String downloadUrl = null;
                     String assetName = null;
@@ -209,12 +208,15 @@ public final class UpdateService {
                         for (JsonElement a : obj.getAsJsonArray("assets")) {
                             if (a.isJsonObject()) {
                                 var assetObj = a.getAsJsonObject();
-                                String aname = assetObj.get("name").getAsString();
-                                if (aname.endsWith(".jar")) {
-                                    downloadUrl = assetObj.get("browser_download_url").getAsString();
-                                    assetName = aname;
-                                    assetSize = assetObj.get("size").getAsLong();
-                                    break;
+                                String aname = getStringField(assetObj, "name", "");
+                                if (aname.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                                    String candidateUrl = getStringField(assetObj, "browser_download_url", "");
+                                    if (isAllowedGitHubUrl(candidateUrl)) {
+                                        downloadUrl = candidateUrl;
+                                        assetName = aname;
+                                        assetSize = getLongField(assetObj, "size", 0L);
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -602,8 +604,8 @@ public final class UpdateService {
                 continue;
             }
 
-            // 過濾 HTML 標籤
-            trimmed = trimmed.replaceAll("<[^>]*>", "");
+            // 過濾 HTML 標籤與潛在控制字元/傳統色彩碼
+            trimmed = sanitizeText(trimmed.replaceAll("<[^>]*>", "")).trim();
             if (trimmed.isBlank()) continue;
 
             // 粗體轉換 **text** -> §e§ltext§r§7
@@ -702,9 +704,10 @@ public final class UpdateService {
             boolean s2IsNum = s2.matches("\\d+");
 
             if (s1IsNum && s2IsNum) {
-                int n1 = Integer.parseInt(s1);
-                int n2 = Integer.parseInt(s2);
-                if (n1 != n2) return Integer.compare(n1, n2);
+                BigInteger n1 = new BigInteger(s1);
+                BigInteger n2 = new BigInteger(s2);
+                int cmp = n1.compareTo(n2);
+                if (cmp != 0) return cmp;
             } else {
                 int cmp = s1.compareToIgnoreCase(s2);
                 if (cmp != 0) return cmp;
@@ -786,6 +789,36 @@ public final class UpdateService {
             return null;
         }
         return Path.of(trimmed).getFileName().toString();
+    }
+
+    public static String sanitizeUrlForDisplay(String rawUrl) {
+        String cleaned = sanitizeText(rawUrl).trim();
+        return isAllowedGitHubUrl(cleaned) ? cleaned : "(不安全的連結已隱藏)";
+    }
+
+    private static String getStringField(JsonObject obj, String key, String fallback) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        return obj.get(key).getAsString();
+    }
+
+    private static boolean getBooleanField(JsonObject obj, String key) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return false;
+        }
+        return obj.get(key).getAsBoolean();
+    }
+
+    private static long getLongField(JsonObject obj, String key, long fallback) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsLong();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     public static String sanitizeText(String input) {
