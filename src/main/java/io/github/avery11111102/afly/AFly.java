@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * AFly — 依 Residence 領地內外差異化收費的「付費飛行」原生插件。
  * 作者：avery11111102
  */
-public class AFly extends JavaPlugin {
+public class AFly extends JavaPlugin implements FlightContext {
 
     public static final String USE_PERM = "afly.use";
     public static final String BYPASS_PERM = "fly.charge.bypass";
@@ -68,13 +68,12 @@ public class AFly extends JavaPlugin {
     private final Set<UUID> blockedFlight = ConcurrentHashMap.newKeySet();
 
     // 摔落傷害保護：系統造成的墜落（被擋下/沒錢/邊界拉下）給予一次性免傷
-    private final Map<UUID, Long> fallProtectUntil = new ConcurrentHashMap<>();
+    private final FallProtectionState fallProtection = new FallProtectionState();
     // 玩家「自行」在半空雙擊關閉飛行後，處於自願墜落中的狀態（直到重新起飛、落地或離線）
     private final Set<UUID> intentionalFall = ConcurrentHashMap.newKeySet();
     // 未起飛卻從高處墜落（超過 2.5 格）的玩家：暫時收回 allowFlight 以正常結算摔落傷害
     private final Map<UUID, Double> nonFlightPeakY = new ConcurrentHashMap<>();
     private final Set<UUID> unprotectedFall = ConcurrentHashMap.newKeySet();
-    private static final long FALL_PROTECT_MS = 6000L;
 
     // 執行期狀態
     private final Set<UUID> flyEnabled = ConcurrentHashMap.newKeySet();
@@ -152,7 +151,7 @@ public class AFly extends JavaPlugin {
         flightStart.clear();
         flightSpent.clear();
         blockedFlight.clear();
-        fallProtectUntil.clear();
+        fallProtection.clearAll();
         intentionalFall.clear();
     }
 
@@ -370,24 +369,22 @@ public class AFly extends JavaPlugin {
 
     /** 標記：此玩家接下來的墜落屬「系統造成」，給予一次性免傷。 */
     public void protectNextFall(UUID id) {
-        fallProtectUntil.put(id, System.currentTimeMillis() + FALL_PROTECT_MS);
+        fallProtection.protectNextFall(id);
     }
 
     /** 清除玩家的系統摔落保護標記。 */
     public void clearFallProtection(UUID id) {
-        fallProtectUntil.remove(id);
+        fallProtection.clearFallProtection(id);
     }
 
     /** 消耗一次摔落保護（仍在時效內回傳 true）。 */
     public boolean consumeFallProtection(UUID id) {
-        Long until = fallProtectUntil.remove(id);
-        return until != null && until >= System.currentTimeMillis();
+        return fallProtection.consumeFallProtection(id);
     }
 
     /** 玩家是否仍處於系統摔落保護時效內。 */
     public boolean isFallProtected(UUID id) {
-        Long until = fallProtectUntil.get(id);
-        return until != null && until >= System.currentTimeMillis();
+        return fallProtection.isFallProtected(id);
     }
 
     /** 記錄玩家已實際進入飛行狀態（用於區分跨界被拉下與單純起跳）。 */

@@ -28,9 +28,13 @@ import java.util.UUID;
  */
 public class FlightListener implements Listener {
 
-    private final AFly plugin;
+    private final FlightContext plugin;
 
     public FlightListener(AFly plugin) {
+        this((FlightContext) plugin);
+    }
+
+    FlightListener(FlightContext plugin) {
         this.plugin = plugin;
     }
 
@@ -78,7 +82,6 @@ public class FlightListener implements Listener {
         if (plugin.isFallEnded(p)) {
             plugin.clearIntentionalFall(id);
             plugin.clearNonFlightFall(id);
-            plugin.clearFallProtection(id);
         }
         if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
             p.setAllowFlight(true);

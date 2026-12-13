@@ -62,7 +62,6 @@ public class ChargeTask implements Runnable {
             if (plugin.isFallEnded(p)) {
                 plugin.clearIntentionalFall(id);
                 plugin.clearNonFlightFall(id);
-                plugin.clearFallProtection(id);
                 if (plugin.chargedModes().contains(p.getGameMode())
                         && plugin.flightAllowedAt(p)
                         && !p.getAllowFlight()) {
@@ -106,7 +105,6 @@ public class ChargeTask implements Runnable {
             if (plugin.isFallEnded(p)) {
                 plugin.clearIntentionalFall(id);
                 plugin.clearNonFlightFall(id);
-                plugin.clearFallProtection(id);
             }
             if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
                 p.setAllowFlight(true);
