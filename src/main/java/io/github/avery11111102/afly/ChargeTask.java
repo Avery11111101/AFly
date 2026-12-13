@@ -30,87 +30,93 @@ public class ChargeTask implements Runnable {
     @Override
     public void run() {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            UUID id = p.getUniqueId();
+            p.getScheduler().run(plugin, task -> processPlayer(p), null);
+        }
+    }
 
-            // 未開啟付費飛行 → 清除任何殘留狀態（不顯示明細）
-            if (!plugin.flyEnabled().contains(id)) {
+    private void processPlayer(Player p) {
+        if (!p.isOnline()) return;
+        UUID id = p.getUniqueId();
+
+        // 未開啟付費飛行 → 清除任何殘留狀態（不顯示明細）
+        if (!plugin.flyEnabled().contains(id)) {
+            plugin.clearIntentionalFall(id);
+            plugin.clearSession(id);
+            return;
+        }
+
+        // 飛行結束偵測：剛剛還在收費飛行、現在停了 → 顯示明細
+        if (plugin.wasFlying().contains(id) && !p.isFlying()) {
+            boolean midAir = !plugin.isPlayerOnGround(p);
+            plugin.endFlight(p);
+            // 半空中被放下、且不是玩家自願雙擊停飛（亦非鞘翅/載具/切換非收費模式） → 視為系統造成的墜落，免摔傷
+            if (midAir && !plugin.isIntentionalFall(id)
+                    && !p.isGliding() && !p.isInsideVehicle()
+                    && plugin.chargedModes().contains(p.getGameMode())) {
+                plugin.protectNextFall(id);
+            }
+            // 未開啟「跨界維持飛行」且是半空中非自願掉下來 → 提示可重新飛
+            if (!plugin.keepFlyingAcrossRegions() && midAir && plugin.flyEnabled().contains(id) && !plugin.isIntentionalFall(id)) {
+                p.sendMessage(plugin.lang().component("dropped-hint"));
+            }
+            if (plugin.isFallEnded(p)) {
                 plugin.clearIntentionalFall(id);
-                plugin.clearSession(id);
-                continue;
-            }
-
-            // 飛行結束偵測：剛剛還在收費飛行、現在停了 → 顯示明細
-            if (plugin.wasFlying().contains(id) && !p.isFlying()) {
-                boolean midAir = !plugin.isPlayerOnGround(p);
-                plugin.endFlight(p);
-                // 半空中被放下、且不是玩家自願雙擊停飛（亦非鞘翅/載具/切換非收費模式） → 視為系統造成的墜落，免摔傷
-                if (midAir && !plugin.isIntentionalFall(id)
-                        && !p.isGliding() && !p.isInsideVehicle()
-                        && plugin.chargedModes().contains(p.getGameMode())) {
-                    plugin.protectNextFall(id);
-                }
-                // 未開啟「跨界維持飛行」且是半空中非自願掉下來 → 提示可重新飛
-                if (!plugin.keepFlyingAcrossRegions() && midAir && plugin.flyEnabled().contains(id) && !plugin.isIntentionalFall(id)) {
-                    p.sendMessage(plugin.lang().component("dropped-hint"));
-                }
-                if (plugin.isFallEnded(p)) {
-                    plugin.clearIntentionalFall(id);
-                    plugin.clearNonFlightFall(id);
-                    plugin.clearFallProtection(id);
-                    if (plugin.chargedModes().contains(p.getGameMode())
-                            && plugin.flightAllowedAt(p)
-                            && !p.getAllowFlight()) {
-                        p.setAllowFlight(true);
-                    }
-                }
-                continue;
-            }
-
-            // 只處理收費模式（生存/冒險）；創造/旁觀的飛行能力一律不碰
-            if (!plugin.chargedModes().contains(p.getGameMode())) continue;
-
-            // 地點許可：世界 + 領地內/外
-            boolean worldOk = plugin.worldAllowed(p.getWorld().getName());
-            Object res = worldOk ? plugin.residence().getResidence(p.getLocation(), plugin.verticalColumnCheck()) : null;
-            boolean inResForAllow = res != null;
-            boolean allowedHere = worldOk && plugin.zoneAllowed(inResForAllow);
-
-            if (!allowedHere) {
-                // 此處不允許付費飛行 → 安全放下並收回飛行能力（提示去重；系統墜落免傷）
                 plugin.clearNonFlightFall(id);
-                if (p.isFlying()) {
-                    p.setFlying(false);
-                    plugin.protectNextFall(id);
-                    plugin.endFlight(p);
-                }
-                p.setAllowFlight(false);
-                if (plugin.blockedFlight().add(id)) {
-                    p.sendMessage(plugin.lang().component("no-fly-here"));
-                }
-                continue;
-            }
-
-            // 剛從禁飛區回到可飛區 → 自動恢復飛行能力
-            if (plugin.blockedFlight().remove(id)) {
-                p.setAllowFlight(true);
-                p.sendMessage(plugin.lang().component("flight-resumed"));
-            }
-
-            if (!p.isFlying()) {
-                if (plugin.isFallEnded(p)) {
-                    plugin.clearIntentionalFall(id);
-                    plugin.clearNonFlightFall(id);
-                    plugin.clearFallProtection(id);
-                }
-                if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
+                plugin.clearFallProtection(id);
+                if (plugin.chargedModes().contains(p.getGameMode())
+                        && plugin.flightAllowedAt(p)
+                        && !p.getAllowFlight()) {
                     p.setAllowFlight(true);
                 }
-                continue;
             }
-            if (!p.getAllowFlight()) p.setAllowFlight(true);
-            plugin.clearIntentionalFall(id);
+            return;
+        }
+
+        // 只處理收費模式（生存/冒險）；創造/旁觀的飛行能力一律不碰
+        if (!plugin.chargedModes().contains(p.getGameMode())) return;
+
+        // 地點許可：世界 + 領地內/外
+        boolean worldOk = plugin.worldAllowed(p.getWorld().getName());
+        Object res = worldOk ? plugin.residence().getResidence(p.getLocation(), plugin.verticalColumnCheck()) : null;
+        boolean inResForAllow = res != null;
+        boolean allowedHere = worldOk && plugin.zoneAllowed(inResForAllow);
+
+        if (!allowedHere) {
+            // 此處不允許付費飛行 → 安全放下並收回飛行能力（提示去重；系統墜落免傷）
             plugin.clearNonFlightFall(id);
-            if (p.hasPermission(AFly.BYPASS_PERM)) continue;
+            if (p.isFlying()) {
+                p.setFlying(false);
+                plugin.protectNextFall(id);
+                plugin.endFlight(p);
+            }
+            p.setAllowFlight(false);
+            if (plugin.blockedFlight().add(id)) {
+                p.sendMessage(plugin.lang().component("no-fly-here"));
+            }
+            return;
+        }
+
+        // 剛從禁飛區回到可飛區 → 自動恢復飛行能力
+        if (plugin.blockedFlight().remove(id)) {
+            p.setAllowFlight(true);
+            p.sendMessage(plugin.lang().component("flight-resumed"));
+        }
+
+        if (!p.isFlying()) {
+            if (plugin.isFallEnded(p)) {
+                plugin.clearIntentionalFall(id);
+                plugin.clearNonFlightFall(id);
+                plugin.clearFallProtection(id);
+            }
+            if (!p.getAllowFlight() && !plugin.shouldSuspendAllowFlight(id)) {
+                p.setAllowFlight(true);
+            }
+            return;
+        }
+        if (!p.getAllowFlight()) p.setAllowFlight(true);
+        plugin.clearIntentionalFall(id);
+        plugin.clearNonFlightFall(id);
+        if (p.hasPermission(AFly.BYPASS_PERM)) return;
 
             // 判斷所在領地與計價區域
             String name = null;
@@ -182,7 +188,6 @@ public class ChargeTask implements Runnable {
                 p.setAllowFlight(false);
                 plugin.flyEnabled().remove(id);
             }
-        }
     }
 
     /** prefix = "takeoff" 或 "enter"。依區域挑選對應的訊息鍵。 */

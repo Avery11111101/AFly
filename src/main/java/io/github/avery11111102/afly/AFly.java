@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AFly — 依 Residence 領地內外差異化收費的「付費飛行」原生插件。
@@ -64,26 +65,26 @@ public class AFly extends JavaPlugin {
     private DoubleTapFallMode doubleTapFallMode = DoubleTapFallMode.KEEP_FLYING;
 
     // 目前因「禁飛區」被擋下飛行的玩家（用於去重提示 + 回到可飛區自動恢復）
-    private final Set<UUID> blockedFlight = new HashSet<>();
+    private final Set<UUID> blockedFlight = ConcurrentHashMap.newKeySet();
 
     // 摔落傷害保護：系統造成的墜落（被擋下/沒錢/邊界拉下）給予一次性免傷
-    private final Map<UUID, Long> fallProtectUntil = new HashMap<>();
+    private final Map<UUID, Long> fallProtectUntil = new ConcurrentHashMap<>();
     // 玩家「自行」在半空雙擊關閉飛行後，處於自願墜落中的狀態（直到重新起飛、落地或離線）
-    private final Set<UUID> intentionalFall = new HashSet<>();
+    private final Set<UUID> intentionalFall = ConcurrentHashMap.newKeySet();
     // 未起飛卻從高處墜落（超過 2.5 格）的玩家：暫時收回 allowFlight 以正常結算摔落傷害
-    private final Map<UUID, Double> nonFlightPeakY = new HashMap<>();
-    private final Set<UUID> unprotectedFall = new HashSet<>();
+    private final Map<UUID, Double> nonFlightPeakY = new ConcurrentHashMap<>();
+    private final Set<UUID> unprotectedFall = ConcurrentHashMap.newKeySet();
     private static final long FALL_PROTECT_MS = 6000L;
 
     // 執行期狀態
-    private final Set<UUID> flyEnabled = new HashSet<>();
-    private final Set<UUID> activeFlying = new HashSet<>();
-    private final Set<UUID> wasFlying = new HashSet<>();
-    private final Map<UUID, String> lastZone = new HashMap<>();
+    private final Set<UUID> flyEnabled = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> activeFlying = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> wasFlying = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, String> lastZone = new ConcurrentHashMap<>();
 
     // 飛行明細：本次飛行起始時間（毫秒）與累計花費
-    private final Map<UUID, Long> flightStart = new HashMap<>();
-    private final Map<UUID, Double> flightSpent = new HashMap<>();
+    private final Map<UUID, Long> flightStart = new ConcurrentHashMap<>();
+    private final Map<UUID, Double> flightSpent = new ConcurrentHashMap<>();
 
     private PlayerData playerData;
     private ChargeTask chargeTask;
