@@ -159,7 +159,7 @@ jobs:
               "version_number": os.environ["VERSION_NUMBER"],
               "changelog": changelog,
               "dependencies": [],
-              "game_versions": ["26.1", "26.3"],
+              "game_versions": ["26.1", "26.2", "26.3", "26.4"],
               "version_type": "beta" if is_pre else "release",
               "loaders": ["paper"],
               "featured": not is_pre,

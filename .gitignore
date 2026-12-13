@@ -1,0 +1,12 @@
+# Maven 建置產物
+target/
+
+# AI 上下文記憶檔（禁止推送至遠端）
+README.AI.md
+
+# IDE 與編輯器暫存檔
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

@@ -6,7 +6,7 @@
 
     <groupId>io.github.avery11111102</groupId>
     <artifactId>afly</artifactId>
-    <version>1.7.1</version>
+    <version>1.8.0</version>
     <packaging>jar</packaging>
 
     <name>AFly</name>
@@ -29,11 +29,11 @@
     </repositories>
 
     <dependencies>
-        <!-- Paper API（伺服器執行期提供）：MC 26.3 -->
+        <!-- Paper API（伺服器執行期提供）：MC 26.4 -->
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>26.3.build.140-beta</version>
+            <version>26.4.build.65-alpha</version>
             <scope>provided</scope>
         </dependency>
 

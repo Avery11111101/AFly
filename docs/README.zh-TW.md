@@ -4,8 +4,8 @@
 
 📥 **前往 [Modrinth](https://modrinth.com/plugin/afly) 下載**
 
-> ✅ **目前支援的 Minecraft 版本：26.1 - 26.3**（Paper，伺服器需 Java 25）
-> 編譯依據 `paper-api 26.3.build.140-beta`（`api-version: 26.1`）；相容 Paper 26.1、26.2、26.3 與其分支（Purpur 等）。
+> ✅ **目前支援的 Minecraft 版本：26.1 - 26.4**（Paper，伺服器需 Java 25）
+> 編譯依據 `paper-api 26.4.build.65-alpha`（`api-version: 26.1`）；相容 Paper 26.1、26.2、26.3、26.4 與其分支（Purpur 等）。
 
 > 一個輕量的 **Paper 插件**：玩家飛行時依所在位置每秒扣款，[Residence](https://github.com/Zrips/Residence) 領地內外費率不同。名稱取自指令 `/afly`。
 
@@ -134,6 +134,10 @@ vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = �
 ---
 
 ## 📝 更新日誌
+
+### v1.8.0
+- **支援 Minecraft 26.4**：`paper-api` 依賴升級至 `26.4.build.65-alpha`，維持 `api-version: '26.1'` 完整相容 Paper 26.1 - 26.4 全系列。
+- 更新 CI/CD Modrinth 發布設定，納入支援 `26.1` 至 `26.4` 版本。
 
 ### v1.7.0
 - **新增半空雙擊關閉飛行行為設定**（`config.yml` 的 `double-tap-fall-mode`）：
