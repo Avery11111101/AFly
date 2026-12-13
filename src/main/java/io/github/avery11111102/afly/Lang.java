@@ -80,32 +80,38 @@ public class Lang {
         }
     }
 
-    private String apply(String s, Map<String, String> placeholders) {
+    private String apply(String s, Map<String, String> placeholders, boolean escapeMiniMessage) {
         if (s == null) return "";
         if (placeholders != null) {
             for (Map.Entry<String, String> e : placeholders.entrySet()) {
-                s = s.replace("{" + e.getKey() + "}", e.getValue());
+                String value = e.getValue() != null ? e.getValue() : "";
+                if (escapeMiniMessage) {
+                    value = miniMessage.escapeTags(value);
+                }
+                s = s.replace("{" + e.getKey() + "}", value);
             }
         }
         return s;
     }
 
-    private Component parse(String text) {
-        if (text == null || text.isEmpty()) return Component.empty();
-        // 若包含 MiniMessage 標籤（如 <green>, <red>, <hover:...> 等）則優先以 MiniMessage 解析
-        if (text.contains("<") && text.contains(">")) {
+    private Component renderTemplate(String template, Map<String, String> placeholders) {
+        if (template == null || template.isEmpty()) return Component.empty();
+        // 僅依據原始模板判斷是否使用 MiniMessage，避免玩家輸入觸發標籤注入
+        boolean useMiniMessage = template.contains("<") && template.contains(">");
+        String rendered = apply(template, placeholders, useMiniMessage);
+        if (useMiniMessage) {
             try {
-                return miniMessage.deserialize(text);
+                return miniMessage.deserialize(rendered);
             } catch (Exception ignored) {
                 // 若解析有未閉合標籤等異常，降級回傳統解析器
             }
         }
-        return legacy.deserialize(text);
+        return legacy.deserialize(rendered);
     }
 
     public Component component(String key, Map<String, String> placeholders) {
         String s = messages.getString(key, key);
-        return parse(apply(s, placeholders));
+        return renderTemplate(s, placeholders);
     }
 
     public Component component(String key) {
@@ -120,7 +126,7 @@ public class Lang {
     public List<Component> componentList(String key, Map<String, String> placeholders) {
         List<Component> out = new ArrayList<>();
         for (String line : messages.getStringList(key)) {
-            out.add(parse(apply(line, placeholders)));
+            out.add(renderTemplate(line, placeholders));
         }
         return out;
     }
