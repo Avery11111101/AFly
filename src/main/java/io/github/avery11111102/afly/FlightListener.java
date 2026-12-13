@@ -1,10 +1,14 @@
 package io.github.avery11111102.afly;
 
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -24,9 +28,13 @@ import java.util.UUID;
  */
 public class FlightListener implements Listener {
 
-    private final AFly plugin;
+    private final FlightContext plugin;
 
     public FlightListener(AFly plugin) {
+        this((FlightContext) plugin);
+    }
+
+    FlightListener(FlightContext plugin) {
         this.plugin = plugin;
     }
 
@@ -103,12 +111,74 @@ public class FlightListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        UUID id = event.getPlayer().getUniqueId();
-        // 玩家離線：清掉所有暫存狀態，避免 UUID 殘留在記憶體 Map 裡
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        boolean wasEnabled = plugin.flyEnabled().remove(id);
+        // 離線時收回生存/冒險模式的 allowFlight，避免寫入玩家存檔導致重登永久免費飛行
+        if ((wasEnabled || plugin.blockedFlight().contains(id)) && plugin.chargedModes().contains(p.getGameMode())) {
+            p.setFlying(false);
+            p.setAllowFlight(false);
+        }
         plugin.blockedFlight().remove(id);
-        plugin.flyEnabled().remove(id);
         plugin.clearIntentionalFall(id);
+        plugin.clearFallProtection(id);
         plugin.clearSession(id);
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        UUID id = p.getUniqueId();
+        plugin.clearIntentionalFall(id);
+        plugin.clearFallProtection(id);
+        plugin.clearSession(id);
+        plugin.blockedFlight().remove(id);
+        if (plugin.flyEnabled().contains(id) && plugin.chargedModes().contains(p.getGameMode())) {
+            p.setFlying(false);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        if (!plugin.flyEnabled().contains(id) || !plugin.chargedModes().contains(p.getGameMode())) return;
+
+        if (!plugin.flightAllowedAt(p)) {
+            plugin.clearIntentionalFall(id);
+            plugin.clearActiveFlying(id);
+            plugin.clearNonFlightFall(id);
+            if (p.isFlying()) {
+                p.setFlying(false);
+                plugin.protectNextFall(id);
+                plugin.endFlight(p);
+            }
+            p.setAllowFlight(false);
+            if (plugin.blockedFlight().add(id)) {
+                p.sendMessage(plugin.lang().component("no-fly-here"));
+            }
+        } else if (plugin.blockedFlight().remove(id)) {
+            p.setAllowFlight(true);
+            p.sendMessage(plugin.lang().component("flight-resumed"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameModeChange(PlayerGameModeChangeEvent event) {
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        if (!plugin.flyEnabled().contains(id)) return;
+
+        GameMode nextMode = event.getNewGameMode();
+        if (!plugin.chargedModes().contains(nextMode)
+                && nextMode != GameMode.CREATIVE
+                && nextMode != GameMode.SPECTATOR) {
+            plugin.endFlight(p);
+            plugin.clearIntentionalFall(id);
+            plugin.clearFallProtection(id);
+            p.setFlying(false);
+            p.setAllowFlight(false);
+        }
     }
 
     /** 依 double-tap-fall-mode 設定處理玩家雙擊切換飛行的行為。 */
@@ -119,8 +189,19 @@ public class FlightListener implements Listener {
         if (!plugin.flyEnabled().contains(id)) return;
         if (!plugin.chargedModes().contains(p.getGameMode())) return;
 
-        // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中
+        // 玩家重新雙擊起飛 → 解除自願墜落狀態並標記為實際飛行中（先確認餘額足夠）
         if (event.isFlying()) {
+            if (!plugin.hasSufficientBalance(p)) {
+                event.setCancelled(true);
+                p.setFlying(false);
+                p.setAllowFlight(false);
+                plugin.flyEnabled().remove(id);
+                plugin.blockedFlight().remove(id);
+                plugin.clearIntentionalFall(id);
+                plugin.clearNonFlightFall(id);
+                p.sendMessage(plugin.lang().component("insufficient"));
+                return;
+            }
             plugin.clearIntentionalFall(id);
             plugin.clearNonFlightFall(id);
             plugin.markActiveFlying(id);

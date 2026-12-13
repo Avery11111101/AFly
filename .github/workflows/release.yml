@@ -6,6 +6,8 @@ on:
       - main
     tags:
       - '*'
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -13,12 +15,14 @@ permissions:
 
 jobs:
   build-and-release:
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.owner.login == 'avery11111101-agent' || github.event.pull_request.head.repo.owner.login == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Determine release metadata
         id: meta
@@ -82,6 +86,8 @@ jobs:
 
       - name: Generate release notes
         if: steps.meta.outputs.should_release == 'true'
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
           if [[ -n "$PREV_TAG" ]]; then
@@ -92,7 +98,7 @@ jobs:
           {
             echo "## 包含的 Commit 與變更明細"
             if [[ -n "$PREV_TAG" ]]; then
-              echo "> 變更範圍：\`${PREV_TAG}..${{ steps.meta.outputs.tag_name }}\`"
+              echo "> 變更範圍：\`${PREV_TAG}..${TAG_NAME}\`"
               echo ""
             fi
             for SHA in $(git rev-list $RANGE); do
@@ -133,7 +139,7 @@ jobs:
           files: dist/*.jar
 
       - name: Publish to Modrinth
-        if: steps.meta.outputs.should_release == 'true'
+        if: steps.meta.outputs.should_release == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}

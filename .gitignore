@@ -1,5 +1,7 @@
 # Maven 建置產物
 target/
+dist/
+release_notes.md
 
 # AI 上下文記憶檔（禁止推送至遠端）
 README.AI.md
@@ -10,3 +12,11 @@ README.AI.md
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 環境設定與金鑰
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore

@@ -35,9 +35,10 @@ public final class UpdateListener implements Listener {
             if (release != null) {
                 // 延遲 40 ticks (約 2 秒) 發送，避免被進服歡迎訊息沖刷
                 player.getScheduler().runDelayed(plugin, task -> {
-                    if (player.isOnline()) {
+                    if (player.isOnline() && player.hasPermission(AFly.ADMIN_PERM)) {
                         String typeTag = release.isPrerelease() ? "§b[搶先測試版 🧪]" : "§a[正式穩定版 🌟]";
-                        player.sendMessage("§6[AFly] 發現外掛有新版本可用 " + typeTag + ": §f" + release.tagName() + " §7(目前: v" + plugin.getPluginMeta().getVersion() + ")");
+                        String safeTag = UpdateService.sanitizeText(release.tagName());
+                        player.sendMessage("§6[AFly] 發現外掛有新版本可用 " + typeTag + ": §f" + safeTag + " §7(目前: v" + plugin.getPluginMeta().getVersion() + ")");
                         player.sendMessage("§e請執行指令 §b/afly update §e查看詳細資訊或選擇下載更新。");
                     }
                 }, null, 40L);

@@ -1,5 +1,6 @@
 package io.github.avery11111102.afly.update;
 
+import io.github.avery11111102.afly.Lang;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,5 +57,42 @@ class UpdateServiceTest {
         assertTrue(formatted.stream().anyMatch(l -> l.contains("•")));
         // 驗證粗體轉換
         assertTrue(formatted.stream().anyMatch(l -> l.contains("§e§l自動更新機制§r§7")));
+    }
+
+    @Test
+    @DisplayName("測試 GitHub URL 與 JAR 檔名路徑遍歷防護")
+    void testUrlAndPathValidation() {
+        assertTrue(UpdateService.isAllowedGitHubUrl("https://api.github.com/repos/Avery11111101/AFly/releases"));
+        assertTrue(UpdateService.isAllowedGitHubUrl("https://objects.githubusercontent.com/github-production-release-asset/AFly.jar"));
+        assertFalse(UpdateService.isAllowedGitHubUrl("http://github.com/Avery11111101/AFly/releases/download/v1.0/AFly.jar"));
+        assertFalse(UpdateService.isAllowedGitHubUrl("https://127.0.0.1/AFly.jar"));
+        assertFalse(UpdateService.isAllowedGitHubUrl("https://github.com.evil.com/AFly.jar"));
+
+        assertEquals("AFly-1.7.1.jar", UpdateService.sanitizeJarFileName("AFly-1.7.1.jar"));
+        assertNull(UpdateService.sanitizeJarFileName("../../server.jar"));
+        assertNull(UpdateService.sanitizeJarFileName("..\\server.jar"));
+        assertNull(UpdateService.sanitizeJarFileName("sub/AFly.jar"));
+        assertNull(UpdateService.sanitizeJarFileName("AFly.txt"));
+        assertNull(UpdateService.sanitizeJarFileName(""));
+    }
+
+    @Test
+    @DisplayName("測試遠端文字淨化、超大預發布版號與語言代碼白名單")
+    void testSanitizationAndPreReleaseOverflow() {
+        assertEquals("v1.8.0klalert", UpdateService.sanitizeText("v1.8.0§k§l\r\nalert\u001b"));
+        List<String> md = UpdateService.formatMarkdown("- §c§k惡意樣式\u001b測試", 5);
+        assertFalse(md.get(0).contains("§k"));
+        assertFalse(md.get(0).contains("\u001b"));
+
+        assertTrue(UpdateService.isNewerVersion("1.8.0-20261213001000", "1.8.0-20261213001001"));
+        assertFalse(UpdateService.isNewerVersion("1.8.0-20261213001001", "1.8.0-20261213001000"));
+
+        assertTrue(Lang.isValidLanguageCode("en"));
+        assertTrue(Lang.isValidLanguageCode("zh_TW"));
+        assertTrue(Lang.isValidLanguageCode("zh-CN"));
+        assertFalse(Lang.isValidLanguageCode("../config"));
+        assertFalse(Lang.isValidLanguageCode("en/zh"));
+        assertFalse(Lang.isValidLanguageCode(""));
+        assertFalse(Lang.isValidLanguageCode(null));
     }
 }

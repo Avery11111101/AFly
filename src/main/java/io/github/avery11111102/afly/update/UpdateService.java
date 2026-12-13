@@ -10,17 +10,23 @@ import org.bukkit.command.CommandSender;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * GitHub Releases 自動更新與版本檢查服務 (方案 C 雙軌更新制)。
@@ -49,6 +55,10 @@ public final class UpdateService {
     ) {}
 
     private static final long CACHE_TTL_MS = 3 * 60 * 1000L; // 3 分鐘快取防止 GitHub API 速率限制
+    private static final int MAX_REDIRECTS = 5;
+    private static final long MAX_JSON_BYTES = 2L * 1024L * 1024L;
+    private static final long MAX_JAR_BYTES = 50L * 1024L * 1024L;
+    private static final Pattern REPO_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
 
     private final AFly plugin;
     private final AtomicBoolean isDownloading = new AtomicBoolean(false);
@@ -115,13 +125,13 @@ public final class UpdateService {
 
             if (hasOfficial) {
                 plugin.getComponentLogger().info("🌟 發現新正式穩定版: {} ({})",
-                        catalog.latestOfficial().tagName(), catalog.latestOfficial().name());
-                plugin.getComponentLogger().info("   頁面: {}", catalog.latestOfficial().htmlUrl());
+                        sanitizeText(catalog.latestOfficial().tagName()), sanitizeText(catalog.latestOfficial().name()));
+                plugin.getComponentLogger().info("   頁面: {}", sanitizeUrlForDisplay(catalog.latestOfficial().htmlUrl()));
             }
             if (hasBeta) {
                 plugin.getComponentLogger().info("🧪 發現新搶先測試版: {} ({})",
-                        catalog.latestBeta().tagName(), catalog.latestBeta().name());
-                plugin.getComponentLogger().info("   頁面: {}", catalog.latestBeta().htmlUrl());
+                        sanitizeText(catalog.latestBeta().tagName()), sanitizeText(catalog.latestBeta().name()));
+                plugin.getComponentLogger().info("   頁面: {}", sanitizeUrlForDisplay(catalog.latestBeta().htmlUrl()));
             }
 
             if (autoDownload && (hasOfficial || hasBeta)) {
@@ -144,18 +154,17 @@ public final class UpdateService {
         }
 
         plugin.getServer().getAsyncScheduler().runNow(plugin, scheduledTask -> {
+            HttpURLConnection conn = null;
             try {
                 String repo = plugin.getConfig().getString("updater.repo", "Avery11111101/AFly").trim();
+                if (!REPO_PATTERN.matcher(repo).matches()) {
+                    plugin.getComponentLogger().warn("updater.repo 格式無效，已中止檢查更新: {}", sanitizeText(repo));
+                    if (onComplete != null) onComplete.accept(cachedCatalog);
+                    return;
+                }
                 String apiUrl = "https://api.github.com/repos/" + repo + "/releases?per_page=15";
 
-                var url = URI.create(apiUrl).toURL();
-                var conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", "AFly-Plugin-Updater/" + plugin.getPluginMeta().getVersion());
-                conn.setRequestProperty("Accept", "application/vnd.github.v3+json");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(10000);
-
+                conn = openSafeGitHubConnection(apiUrl, "application/vnd.github.v3+json", 6000, 10000);
                 int responseCode = conn.getResponseCode();
                 if (responseCode != 200) {
                     plugin.getComponentLogger().warn("獲取 GitHub Releases 失敗: HTTP {}", responseCode);
@@ -164,7 +173,8 @@ public final class UpdateService {
                 }
 
                 JsonArray array;
-                try (var reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
+                try (var reader = new InputStreamReader(
+                        new BoundedInputStream(conn.getInputStream(), MAX_JSON_BYTES), StandardCharsets.UTF_8)) {
                     array = JsonParser.parseReader(reader).getAsJsonArray();
                 }
 
@@ -180,16 +190,15 @@ public final class UpdateService {
                     if (!elem.isJsonObject()) continue;
                     JsonObject obj = elem.getAsJsonObject();
 
-                    boolean draft = obj.has("draft") && obj.get("draft").getAsBoolean();
+                    boolean draft = getBooleanField(obj, "draft");
                     if (draft) continue;
 
-                    boolean prerelease = obj.has("prerelease") && obj.get("prerelease").getAsBoolean();
-                    String tagName = obj.has("tag_name") ? obj.get("tag_name").getAsString() : "";
-                    String name = obj.has("name") && !obj.get("name").isJsonNull() ? obj.get("name").getAsString() : tagName;
-                    String body = obj.has("body") && !obj.get("body").isJsonNull() ? obj.get("body").getAsString() : "";
-                    String htmlUrl = obj.has("html_url") ? obj.get("html_url").getAsString() : "";
-                    String publishedAt = obj.has("published_at") && !obj.get("published_at").isJsonNull()
-                            ? obj.get("published_at").getAsString() : "";
+                    boolean prerelease = getBooleanField(obj, "prerelease");
+                    String tagName = sanitizeText(getStringField(obj, "tag_name", ""));
+                    String name = sanitizeText(getStringField(obj, "name", tagName));
+                    String body = getStringField(obj, "body", "");
+                    String htmlUrl = sanitizeUrlForDisplay(getStringField(obj, "html_url", ""));
+                    String publishedAt = sanitizeText(getStringField(obj, "published_at", ""));
 
                     String downloadUrl = null;
                     String assetName = null;
@@ -199,12 +208,15 @@ public final class UpdateService {
                         for (JsonElement a : obj.getAsJsonArray("assets")) {
                             if (a.isJsonObject()) {
                                 var assetObj = a.getAsJsonObject();
-                                String aname = assetObj.get("name").getAsString();
-                                if (aname.endsWith(".jar")) {
-                                    downloadUrl = assetObj.get("browser_download_url").getAsString();
-                                    assetName = aname;
-                                    assetSize = assetObj.get("size").getAsLong();
-                                    break;
+                                String aname = getStringField(assetObj, "name", "");
+                                if (aname.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                                    String candidateUrl = getStringField(assetObj, "browser_download_url", "");
+                                    if (isAllowedGitHubUrl(candidateUrl)) {
+                                        downloadUrl = candidateUrl;
+                                        assetName = aname;
+                                        assetSize = getLongField(assetObj, "size", 0L);
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -236,8 +248,10 @@ public final class UpdateService {
                 }
 
             } catch (Exception e) {
-                plugin.getComponentLogger().warn("連線 GitHub 檢查更新發生錯誤: {}", e.getMessage());
+                plugin.getComponentLogger().warn("連線 GitHub 檢查更新發生錯誤: {}", sanitizeText(e.getMessage()));
                 if (onComplete != null) onComplete.accept(cachedCatalog);
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         });
     }
@@ -410,7 +424,11 @@ public final class UpdateService {
                     File pluginsFolder = plugin.getDataFolder().getParentFile();
                     File currentJar = plugin.getPluginFile();
                     String currentJarName = currentJar.getName();
-                    String targetJarName = target.assetName() != null ? target.assetName() : currentJarName;
+                    String rawTargetName = target.assetName() != null ? target.assetName() : currentJarName;
+                    String targetJarName = sanitizeJarFileName(rawTargetName);
+                    if (targetJarName == null) {
+                        throw new SecurityException("遠端更新檔名包含不合法的路徑或字元");
+                    }
 
                     File tempFile = new File(pluginsFolder, ".afly_download.part");
                     if (tempFile.exists()) {
@@ -418,32 +436,33 @@ public final class UpdateService {
                     }
 
                     // 1. 串流下載至臨時檔案
-                    var url = URI.create(target.downloadUrl()).toURL();
-                    var conn = (HttpURLConnection) url.openConnection();
-                    conn.setRequestMethod("GET");
-                    conn.setRequestProperty("User-Agent", "AFly-Plugin-Updater/" + plugin.getPluginMeta().getVersion());
-                    conn.setConnectTimeout(10000);
-                    conn.setReadTimeout(30000);
-
-                    int status = conn.getResponseCode();
-                    if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM || status == 307 || status == 308) {
-                        String newUrl = conn.getHeaderField("Location");
-                        conn = (HttpURLConnection) URI.create(newUrl).toURL().openConnection();
-                        conn.setRequestProperty("User-Agent", "AFly-Plugin-Updater/" + plugin.getPluginMeta().getVersion());
-                    }
-
-                    try (var in = new BufferedInputStream(conn.getInputStream());
-                         var out = new FileOutputStream(tempFile)) {
-                        byte[] buffer = new byte[8192];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, read);
+                    HttpURLConnection conn = null;
+                    try {
+                        conn = openSafeGitHubConnection(target.downloadUrl(), null, 10000, 30000);
+                        int status = conn.getResponseCode();
+                        if (status != HttpURLConnection.HTTP_OK) {
+                            throw new IOException("下載失敗，伺服器回傳 HTTP " + status);
                         }
-                        out.flush();
+
+                        try (var in = new BufferedInputStream(new BoundedInputStream(conn.getInputStream(), MAX_JAR_BYTES));
+                             var out = new FileOutputStream(tempFile)) {
+                            byte[] buffer = new byte[8192];
+                            int read;
+                            while ((read = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, read);
+                            }
+                            out.flush();
+                        }
+                    } finally {
+                        if (conn != null) conn.disconnect();
                     }
 
                     if (!tempFile.exists() || tempFile.length() == 0) {
                         throw new IllegalStateException("下載檔案為空或寫入失敗！");
+                    }
+                    if (target.assetSize() > 0 && tempFile.length() != target.assetSize()) {
+                        tempFile.delete();
+                        throw new IOException("下載檔案大小與預期不符 (" + tempFile.length() + " != " + target.assetSize() + ")");
                     }
 
                     // 2. 執行外掛檔案取代邏輯
@@ -468,9 +487,14 @@ public final class UpdateService {
                         }
                     } else {
                         // 情況 B：新舊檔名不同（例如舊版 AFly-1.6.0-beta1.jar，新版 AFly-1.6.0.jar）
-                        File targetFile = new File(pluginsFolder, targetJarName);
+                        Path pluginsRoot = pluginsFolder.toPath().toAbsolutePath().normalize();
+                        Path targetPath = pluginsRoot.resolve(targetJarName).normalize();
+                        if (!targetPath.startsWith(pluginsRoot) || !targetPath.getParent().equals(pluginsRoot)) {
+                            tempFile.delete();
+                            throw new SecurityException("目標更新檔案路徑超出 plugins 目錄範圍");
+                        }
                         // 新檔未被 JVM 開啟，在 Windows 下可直接成功寫入！
-                        Files.move(tempFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        Files.move(tempFile.toPath(), targetPath, StandardCopyOption.REPLACE_EXISTING);
                         directReplaced = true;
 
                         // 清除舊外掛檔案：能刪除則立即刪除，若 Windows 鎖定則標記於關機/重啟時刪除
@@ -580,8 +604,8 @@ public final class UpdateService {
                 continue;
             }
 
-            // 過濾 HTML 標籤
-            trimmed = trimmed.replaceAll("<[^>]*>", "");
+            // 過濾 HTML 標籤與潛在控制字元/傳統色彩碼
+            trimmed = sanitizeText(trimmed.replaceAll("<[^>]*>", "")).trim();
             if (trimmed.isBlank()) continue;
 
             // 粗體轉換 **text** -> §e§ltext§r§7
@@ -680,14 +704,174 @@ public final class UpdateService {
             boolean s2IsNum = s2.matches("\\d+");
 
             if (s1IsNum && s2IsNum) {
-                int n1 = Integer.parseInt(s1);
-                int n2 = Integer.parseInt(s2);
-                if (n1 != n2) return Integer.compare(n1, n2);
+                BigInteger n1 = new BigInteger(s1);
+                BigInteger n2 = new BigInteger(s2);
+                int cmp = n1.compareTo(n2);
+                if (cmp != 0) return cmp;
             } else {
                 int cmp = s1.compareToIgnoreCase(s2);
                 if (cmp != 0) return cmp;
             }
         }
         return 0;
+    }
+
+    /**
+     * 僅允許透過 HTTPS 連線至 GitHub 官方與資產網域，並手動追蹤有限次數的安全重導向。
+     */
+    private HttpURLConnection openSafeGitHubConnection(String rawUrl, String acceptHeader, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        String currentUrl = rawUrl;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (!isAllowedGitHubUrl(currentUrl)) {
+                throw new SecurityException("已拒絕不安全或非 GitHub 網域的更新連線");
+            }
+            var url = URI.create(currentUrl).toURL();
+            var conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("User-Agent", "AFly-Plugin-Updater/" + plugin.getPluginMeta().getVersion());
+            if (acceptHeader != null) {
+                conn.setRequestProperty("Accept", acceptHeader);
+            }
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+
+            int status = conn.getResponseCode();
+            if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                    || status == HttpURLConnection.HTTP_MOVED_PERM
+                    || status == HttpURLConnection.HTTP_SEE_OTHER
+                    || status == 307
+                    || status == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isBlank()) {
+                    throw new IOException("重導向回應缺少 Location 標頭");
+                }
+                currentUrl = URI.create(currentUrl).resolve(location).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("重導向次數超過上限 (" + MAX_REDIRECTS + ")");
+    }
+
+    public static boolean isAllowedGitHubUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) return false;
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) return false;
+            String lower = host.toLowerCase(Locale.ROOT);
+            return lower.equals("github.com")
+                    || lower.equals("api.github.com")
+                    || lower.endsWith(".github.com")
+                    || lower.equals("githubusercontent.com")
+                    || lower.endsWith(".githubusercontent.com");
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    public static String sanitizeJarFileName(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String trimmed = rawName.trim();
+        if (trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("..")) {
+            return null;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+                return null;
+            }
+        }
+        if (!trimmed.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+            return null;
+        }
+        return Path.of(trimmed).getFileName().toString();
+    }
+
+    public static String sanitizeUrlForDisplay(String rawUrl) {
+        String cleaned = sanitizeText(rawUrl).trim();
+        return isAllowedGitHubUrl(cleaned) ? cleaned : "(不安全的連結已隱藏)";
+    }
+
+    private static String getStringField(JsonObject obj, String key, String fallback) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        return obj.get(key).getAsString();
+    }
+
+    private static boolean getBooleanField(JsonObject obj, String key) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return false;
+        }
+        return obj.get(key).getAsBoolean();
+    }
+
+    private static long getLongField(JsonObject obj, String key, long fallback) {
+        if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsLong();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    public static String sanitizeText(String input) {
+        if (input == null) return "";
+        StringBuilder sb = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '§' || c == '\r' || c == '\n' || c < 0x20 || c == 0x7F) {
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static final class BoundedInputStream extends InputStream {
+        private final InputStream delegate;
+        private long remaining;
+
+        BoundedInputStream(InputStream delegate, long maxBytes) {
+            this.delegate = delegate;
+            this.remaining = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining <= 0) {
+                throw new IOException("遠端回應大小超過安全上限");
+            }
+            int b = delegate.read();
+            if (b != -1) {
+                remaining--;
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (len == 0) return 0;
+            if (remaining <= 0) {
+                throw new IOException("遠端回應大小超過安全上限");
+            }
+            int toRead = (int) Math.min(len, remaining);
+            int n = delegate.read(b, off, toRead);
+            if (n > 0) {
+                remaining -= n;
+            }
+            return n;
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
     }
 }

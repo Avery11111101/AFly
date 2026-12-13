@@ -7,18 +7,23 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * 載入並提供語言檔（lang/<language>.yml）的訊息。
  * 支援 Adventure MiniMessage 原生標籤（MC 26.x 現代語法）及傳統 '&' 色碼相容。
  */
 public class Lang {
+
+    private static final Pattern SAFE_LANG_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]+$");
 
     private final AFly plugin;
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
@@ -29,23 +34,43 @@ public class Lang {
         this.plugin = plugin;
     }
 
+    public static boolean isValidLanguageCode(String language) {
+        return language != null && SAFE_LANG_PATTERN.matcher(language).matches();
+    }
+
     /** 載入指定語言；找不到時退回 en，並以 jar 內 en.yml 作為缺漏鍵的後備。 */
     public void load(String language) {
         saveDefault("lang/en.yml");
         saveDefault("lang/zh_TW.yml");
 
-        File file = new File(plugin.getDataFolder(), "lang/" + language + ".yml");
+        Path langDir = plugin.getDataFolder().toPath().resolve("lang").toAbsolutePath().normalize();
+        String safeLang = isValidLanguageCode(language) ? language : "en";
+        if (!safeLang.equals(language)) {
+            plugin.getComponentLogger().warn("語言代碼格式無效，已安全退回 en。");
+        }
+
+        Path resolvedPath = langDir.resolve(safeLang + ".yml").normalize();
+        if (!resolvedPath.startsWith(langDir) || !resolvedPath.getParent().equals(langDir)) {
+            plugin.getComponentLogger().warn("語言檔路徑超出 lang 目錄範圍，已退回 en。");
+            resolvedPath = langDir.resolve("en.yml");
+        }
+
+        File file = resolvedPath.toFile();
         if (!file.exists()) {
-            plugin.getComponentLogger().warn("找不到語言檔 lang/{}.yml，改用 en。", language);
-            file = new File(plugin.getDataFolder(), "lang/en.yml");
+            plugin.getComponentLogger().warn("找不到語言檔 lang/{}.yml，改用 en。", safeLang);
+            file = langDir.resolve("en.yml").toFile();
         }
         messages = YamlConfiguration.loadConfiguration(file);
 
-        InputStream def = plugin.getResource("lang/en.yml");
-        if (def != null) {
-            YamlConfiguration defCfg = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(def, StandardCharsets.UTF_8));
-            messages.setDefaults(defCfg);
+        try (InputStream def = plugin.getResource("lang/en.yml")) {
+            if (def != null) {
+                try (InputStreamReader reader = new InputStreamReader(def, StandardCharsets.UTF_8)) {
+                    YamlConfiguration defCfg = YamlConfiguration.loadConfiguration(reader);
+                    messages.setDefaults(defCfg);
+                }
+            }
+        } catch (IOException e) {
+            plugin.getComponentLogger().warn("讀取預設語言檔 lang/en.yml 失敗: {}", e.getMessage());
         }
     }
 
@@ -55,32 +80,38 @@ public class Lang {
         }
     }
 
-    private String apply(String s, Map<String, String> placeholders) {
+    private String apply(String s, Map<String, String> placeholders, boolean escapeMiniMessage) {
         if (s == null) return "";
         if (placeholders != null) {
             for (Map.Entry<String, String> e : placeholders.entrySet()) {
-                s = s.replace("{" + e.getKey() + "}", e.getValue());
+                String value = e.getValue() != null ? e.getValue() : "";
+                if (escapeMiniMessage) {
+                    value = miniMessage.escapeTags(value);
+                }
+                s = s.replace("{" + e.getKey() + "}", value);
             }
         }
         return s;
     }
 
-    private Component parse(String text) {
-        if (text == null || text.isEmpty()) return Component.empty();
-        // 若包含 MiniMessage 標籤（如 <green>, <red>, <hover:...> 等）則優先以 MiniMessage 解析
-        if (text.contains("<") && text.contains(">")) {
+    private Component renderTemplate(String template, Map<String, String> placeholders) {
+        if (template == null || template.isEmpty()) return Component.empty();
+        // 僅依據原始模板判斷是否使用 MiniMessage，避免玩家輸入觸發標籤注入
+        boolean useMiniMessage = template.contains("<") && template.contains(">");
+        String rendered = apply(template, placeholders, useMiniMessage);
+        if (useMiniMessage) {
             try {
-                return miniMessage.deserialize(text);
+                return miniMessage.deserialize(rendered);
             } catch (Exception ignored) {
                 // 若解析有未閉合標籤等異常，降級回傳統解析器
             }
         }
-        return legacy.deserialize(text);
+        return legacy.deserialize(rendered);
     }
 
     public Component component(String key, Map<String, String> placeholders) {
         String s = messages.getString(key, key);
-        return parse(apply(s, placeholders));
+        return renderTemplate(s, placeholders);
     }
 
     public Component component(String key) {
@@ -95,7 +126,7 @@ public class Lang {
     public List<Component> componentList(String key, Map<String, String> placeholders) {
         List<Component> out = new ArrayList<>();
         for (String line : messages.getStringList(key)) {
-            out.add(parse(apply(line, placeholders)));
+            out.add(renderTemplate(line, placeholders));
         }
         return out;
     }
