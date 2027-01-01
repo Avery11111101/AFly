@@ -61,6 +61,29 @@ jobs:
           java-version: '25'
           cache: 'maven'
 
+      - name: Apply version from Git tag
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          echo "設定建置版本號為：${BUILD_VERSION}"
+          python3 - <<'PY'
+          import os, pathlib, re
+          ver = os.environ["BUILD_VERSION"]
+          pom = pathlib.Path("pom.xml")
+          text = pom.read_text(encoding="utf-8")
+          updated, count = re.subn(
+              r"(<artifactId>[^<]+</artifactId>\s*<version>)([^<]+)(</version>)",
+              rf"\g<1>{ver}\g<3>",
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("無法在 pom.xml 中找到專案 <version> 欄位")
+          pom.write_text(updated, encoding="utf-8")
+          print(f"已將 pom.xml 版本更新為 {ver}")
+          PY
+
       - name: Build plugin JAR
         if: steps.meta.outputs.should_release == 'true'
         run: mvn -B package

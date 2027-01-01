@@ -112,14 +112,16 @@ Everything lives under `/afly` (sub-commands tab-complete):
 
 | Command | Permission | Description |
 | --- | --- | --- |
-| `/afly on` | everyone | Enable your paid flight (then double-tap space to fly) |
-| `/afly off` | everyone | Disable your paid flight |
+| `/afly on` | `afly.use` (default: everyone) | Enable your paid flight (then double-tap space to fly) |
+| `/afly off` | `afly.use` (default: everyone) | Disable your paid flight |
 | `/afly info` | everyone | Show rates and your current status |
-| `/afly summary [on\|off]` | everyone | Toggle your end-of-flight summary (per player) |
-| `/afly notify [on\|off]` | everyone | Toggle alerts for flights in *your* residences (per land owner) |
+| `/afly summary [on\|off]` | `afly.use` (default: everyone) | Toggle your end-of-flight summary (per player) |
+| `/afly notify [on\|off]` | `afly.use` (default: everyone) | Toggle alerts for flights in *your* residences (per land owner) |
 | `/afly help` | everyone | Show the help menu |
+| `/afly check [player]` | `afly.admin` | Check who is currently using paid flight |
+| `/afly adminnotify [on\|off]` | `afly.admin` | Toggle alerts when players switch flight mode |
 | `/afly update [check\|download]` | `afly.admin` | Dual-track GitHub Releases update check & download |
-| `/afly version` | everyone | View version info and online release notes |
+| `/afly version` | `afly.admin` | View version details and online release notes |
 | `/afly lang <language>` | `afly.admin` | Switch the server language (config + messages) in-game |
 | `/afly reload` | `afly.admin` | Reload config & language files |
 
@@ -131,12 +133,18 @@ Everything lives under `/afly` (sub-commands tab-complete):
 
 | Node | Default | Meaning |
 | --- | --- | --- |
+| `afly.use` | `true` | Use basic `/afly` commands (`on`, `off`, `summary`, `notify`). Allowed when unset (e.g. under LuckPerms); explicitly set to `false` to block a player. |
 | `fly.charge.bypass` | op | Fly without being charged |
-| `afly.admin` | op | Use `/afly reload`, `/afly lang`, and `/afly update` |
+| `afly.admin` | op | Use `/afly reload`, `lang`, `check`, `adminnotify`, `update`, and `version` |
 
 ---
 
 ## 📝 Changelog
+
+### v1.9.1
+- **Fixed `afly.use` blocking regular players**: Basic commands (`/afly on`, `off`, `summary`, `notify`) and tab-completion are now allowed by default when `afly.use` is unset (e.g. under LuckPerms or hot reloads), and only denied when `afly.use` is explicitly set to `false`.
+- **Tag-driven CI versioning**: GitHub Actions now compiles JARs using the exact Git tag as the plugin version (e.g. tag `1.0` builds `AFly-1.0.jar`, tag `v1.6.2` builds `AFly-v1.6.2.jar`). Pushes without a tag automatically build timestamped pre-releases.
+- Updated commands and permissions documentation to reflect `afly.use` and all admin commands.
 
 ### v1.9.0
 - **Residence co-admin rate discount (`cost.allow-residence-admin`, default `true`)**: Players who have the Residence `admin` flag (co-admin permission) on a residence can now also fly at the cheaper residence rate (`cost.residence`). Server admins can disable this in `config.yml` to restrict the discount strictly to residence owners.

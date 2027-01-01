@@ -112,12 +112,16 @@ vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = �
 
 | 指令 | 權限 | 說明 |
 | --- | --- | --- |
-| `/afly on` | 所有玩家 | 開啟自己的付費飛行（之後雙擊空白鍵起飛） |
-| `/afly off` | 所有玩家 | 關閉自己的付費飛行 |
+| `/afly on` | `afly.use`（預設所有人） | 開啟自己的付費飛行（之後雙擊空白鍵起飛） |
+| `/afly off` | `afly.use`（預設所有人） | 關閉自己的付費飛行 |
 | `/afly info` | 所有人 | 查看費率與自己的開關狀態 |
-| `/afly summary [on\|off]` | 所有玩家 | 開關自己的飛行明細（每位玩家獨立） |
-| `/afly notify [on\|off]` | 所有玩家 | 開關「他人在你領地飛行」的通知（每位地主獨立） |
+| `/afly summary [on\|off]` | `afly.use`（預設所有人） | 開關自己的飛行明細（每位玩家獨立） |
+| `/afly notify [on\|off]` | `afly.use`（預設所有人） | 開關「他人在你領地飛行」的通知（每位地主獨立） |
 | `/afly help` | 所有人 | 顯示指令說明 |
+| `/afly check [玩家]` | `afly.admin` | 查詢目前正在飛行的玩家或指定玩家狀態 |
+| `/afly adminnotify [on\|off]` | `afly.admin` | 開關玩家飛行切換通知（管理員） |
+| `/afly update [check\|download]` | `afly.admin` | 雙軌 GitHub Releases 自動更新檢查與下載 |
+| `/afly version` | `afly.admin` | 查看版本資訊與線上更新日誌 |
 | `/afly lang <語言>` | `afly.admin` | 遊戲內切換伺服器語言（設定檔 + 訊息） |
 | `/afly reload` | `afly.admin` | 重新載入設定與語言檔 |
 
@@ -129,12 +133,18 @@ vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = �
 
 | 節點 | 預設 | 意義 |
 | --- | --- | --- |
+| `afly.use` | `true` | 使用基礎 `/afly` 指令（`on`、`off`、`summary`、`notify`）。未明確設定時（例如 LuckPerms 預設狀態）自動放行；明確設為 `false` 才會拒絕該玩家。 |
 | `fly.charge.bypass` | op | 飛行不被扣錢 |
-| `afly.admin` | op | 可用 `/afly reload` |
+| `afly.admin` | op | 可用 `/afly reload`、`lang`、`check`、`adminnotify`、`update`、`version` |
 
 ---
 
 ## 📝 更新日誌
+
+### v1.9.1
+- **修復一般玩家因 `afly.use` 無法飛行的問題**：在 LuckPerms 或熱重載環境下，當 `afly.use` 未明確設定時，基礎指令（`/afly on`、`off`、`summary`、`notify`）與 Tab 補全改為預設放行；僅當管理員明確將 `afly.use` 設為 `false`（否定權限）時才拒絕。
+- **CI 編譯版本號改由 Git Tag 控制**：GitHub Actions 現在會直接使用推送的 Tag 作為編譯版本號與產物檔名（例如 Tag `1.0` → `AFly-1.0.jar`，Tag `v1.6.2` → `AFly-v1.6.2.jar`）；未打 Tag 的推送則自動打包為時間戳記測試預發佈版。
+- 補齊指令表與權限節點文件中的 `afly.use` 與管理員指令說明。
 
 ### v1.9.0
 - **Residence 領地共同管理員優惠費率（`cost.allow-residence-admin`，預設 `true`）**：擁有 Residence 領地共同管理權限（`admin` 旗標）的玩家，現在也能享有領地便宜費率（`cost.residence`）；伺服器管理員可於 `config.yml` 隨時關閉此功能。

@@ -92,8 +92,21 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    /**
+     * 檢查玩家是否可使用基礎指令（on/off/summary/notify）。
+     * afly.use 預設對所有人開放；只有明確設為 false（否定權限）時才拒絕。
+     * 可避免在 LuckPerms 或熱重載環境下因 default: true 未套用而導致一般玩家無法使用。
+     */
+    boolean canUse(CommandSender sender) {
+        if (sender.hasPermission(AFly.ADMIN_PERM)) return true;
+        if (sender.isPermissionSet(AFly.USE_PERM)) {
+            return sender.hasPermission(AFly.USE_PERM);
+        }
+        return true;
+    }
+
     private boolean notUse(CommandSender sender) {
-        if (sender.hasPermission(AFly.USE_PERM) || sender.hasPermission(AFly.ADMIN_PERM)) return false;
+        if (canUse(sender)) return false;
         sender.sendMessage(plugin.lang().component("no-permission"));
         return true;
     }
@@ -259,7 +272,7 @@ public class AFlyCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> opts = new ArrayList<>(Arrays.asList("info", "help"));
-            if (sender.hasPermission(AFly.USE_PERM) || sender.hasPermission(AFly.ADMIN_PERM)) {
+            if (canUse(sender)) {
                 opts.add("on");
                 opts.add("off");
                 opts.add("summary");
