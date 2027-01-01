@@ -10,16 +10,18 @@ import java.util.UUID;
  * 週期性任務：每隔 interval-ticks 檢查全服玩家，對「已開啟 afly 且正在飛行」者扣款，
  * 並處理起飛提示、跨界提醒、通知地主、動作列、飛行明細與餘額不足落地。
  *
- * 計價區域分三種：
- *   OWN   (0) = 自己的領地        → 便宜（cost-res）
- *   OTHER (1) = 別人的領地        → 以荒野費率計費（cost-wild）
- *   WILD  (2) = 荒野（無領地）     → 荒野費率（cost-wild）
+ * 計價區域分四種：
+ *   OWN   (0) = 自己的領地             → 便宜（cost-res）
+ *   OTHER (1) = 別人的領地             → 以荒野費率計費（cost-wild）
+ *   WILD  (2) = 荒野（無領地）          → 荒野費率（cost-wild）
+ *   ADMIN (3) = 具共同管理權限的領地    → 便宜（cost-res，需開啟 cost.allow-residence-admin）
  */
 public class ChargeTask implements Runnable {
 
     private static final int ZONE_OWN = 0;
     private static final int ZONE_OTHER = 1;
     private static final int ZONE_WILD = 2;
+    private static final int ZONE_ADMIN = 3;
 
     private final AFly plugin;
 
@@ -126,17 +128,11 @@ public class ChargeTask implements Runnable {
             } else {
                 name = plugin.residence().nameOf(res);
                 if (name == null || name.isEmpty()) name = "?";
-                // 優先以 UUID 比對（玩家改名後仍正確）；新版 Residence 不支援時退回名稱比對
-                java.util.UUID ownerUUID = plugin.residence().ownerUUIDOf(res);
-                boolean own;
-                if (ownerUUID != null) {
-                    own = ownerUUID.equals(p.getUniqueId());
-                } else {
-                    String owner = plugin.residence().ownerOf(res);
-                    own = owner != null && owner.equalsIgnoreCase(p.getName());
-                }
-                if (own) {
+                if (plugin.residence().isOwner(res, p)) {
                     zone = ZONE_OWN;
+                    cost = plugin.costRes();
+                } else if (plugin.allowResidenceAdmin() && plugin.residence().hasAdminPermission(res, p)) {
+                    zone = ZONE_ADMIN;
                     cost = plugin.costRes();
                 } else {
                     // 別人的領地：算荒野價
@@ -146,6 +142,7 @@ public class ChargeTask implements Runnable {
             }
             String zoneKey = switch (zone) {
                 case ZONE_OWN -> "own:" + name;
+                case ZONE_ADMIN -> "admin:" + name;
                 case ZONE_OTHER -> "other:" + name;
                 default -> "wild";
             };
@@ -197,6 +194,10 @@ public class ChargeTask implements Runnable {
                 ph.put("residence", name);
                 p.sendMessage(plugin.lang().component(prefix + "-residence", ph));
             }
+            case ZONE_ADMIN -> {
+                ph.put("residence", name);
+                p.sendMessage(plugin.lang().component(prefix + "-admin", ph));
+            }
             case ZONE_OTHER -> {
                 ph.put("residence", name);
                 p.sendMessage(plugin.lang().component(prefix + "-other", ph));
@@ -212,6 +213,7 @@ public class ChargeTask implements Runnable {
         ph.put("balance", plugin.showBalance() ? plugin.fmt(plugin.economy().getBalance(p)) : "");
         String key = switch (zone) {
             case ZONE_OWN -> "actionbar-residence";
+            case ZONE_ADMIN -> "actionbar-admin";
             case ZONE_OTHER -> "actionbar-other";
             default -> "actionbar-wild";
         };

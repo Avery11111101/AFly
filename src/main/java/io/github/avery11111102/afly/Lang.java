@@ -56,21 +56,49 @@ public class Lang {
         }
 
         File file = resolvedPath.toFile();
+        String loadedLang = safeLang;
         if (!file.exists()) {
             plugin.getComponentLogger().warn("找不到語言檔 lang/{}.yml，改用 en。", safeLang);
             file = langDir.resolve("en.yml").toFile();
+            loadedLang = "en";
         }
         messages = YamlConfiguration.loadConfiguration(file);
 
-        try (InputStream def = plugin.getResource("lang/en.yml")) {
-            if (def != null) {
-                try (InputStreamReader reader = new InputStreamReader(def, StandardCharsets.UTF_8)) {
-                    YamlConfiguration defCfg = YamlConfiguration.loadConfiguration(reader);
-                    messages.setDefaults(defCfg);
+        // 自動補齊新版缺漏的語言鍵：優先使用同語言內建模板，再以 en.yml 作為後備
+        YamlConfiguration bundledSame = loadBundledLang(loadedLang);
+        YamlConfiguration bundledEn = loadedLang.equals("en") ? bundledSame : loadBundledLang("en");
+        YamlConfiguration primaryDefaults = bundledSame != null ? bundledSame : bundledEn;
+        if (primaryDefaults != null) {
+            boolean updated = false;
+            for (String key : primaryDefaults.getKeys(true)) {
+                if (!primaryDefaults.isConfigurationSection(key) && !messages.contains(key, true)) {
+                    messages.set(key, primaryDefaults.get(key));
+                    updated = true;
                 }
             }
+            if (updated) {
+                try {
+                    messages.save(file);
+                } catch (IOException e) {
+                    plugin.getComponentLogger().warn("自動更新語言檔 lang/{}.yml 失敗: {}", loadedLang, e.getMessage());
+                }
+            }
+            if (bundledSame != null && bundledEn != null && bundledSame != bundledEn) {
+                bundledSame.setDefaults(bundledEn);
+            }
+            messages.setDefaults(primaryDefaults);
+        }
+    }
+
+    private YamlConfiguration loadBundledLang(String langCode) {
+        try (InputStream in = plugin.getResource("lang/" + langCode + ".yml")) {
+            if (in == null) return null;
+            try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                return YamlConfiguration.loadConfiguration(reader);
+            }
         } catch (IOException e) {
-            plugin.getComponentLogger().warn("讀取預設語言檔 lang/en.yml 失敗: {}", e.getMessage());
+            plugin.getComponentLogger().warn("讀取預設語言檔 lang/{}.yml 失敗: {}", langCode, e.getMessage());
+            return null;
         }
     }
 

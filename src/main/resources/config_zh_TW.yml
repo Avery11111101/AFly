@@ -13,10 +13,14 @@ interval-ticks: 20
 
 # 每次扣款金額
 cost:
-  # 荒野，或別人的領地（只有在自己擁有的領地才能享有便宜費率）
+  # 荒野，或別人的領地
   wilderness: 5.0
-  # 位於「自己擁有的領地」內
+  # 位於「自己擁有的領地」內（若開啟 allow-residence-admin，具共同管理權限的領地也適用）
   residence: 1.0
+  # 是否允許擁有 Residence 領地共同管理權限（admin 旗標）的玩家也享有領地便宜費率
+  #  true  (預設) = 領地共同管理員也以領地費率計費。
+  #  false        = 僅領地擁有者享有領地費率，共同管理員仍以荒野費率計費。
+  allow-residence-admin: true
 
 # 飛行時哪些遊戲模式會被扣款（其他模式免費飛行）
 charged-gamemodes:

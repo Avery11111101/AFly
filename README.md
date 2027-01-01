@@ -19,7 +19,7 @@ Players run `/afly on` to enable paid flight; once they double-tap space to take
 
 - 🎮 **Per-player toggle** — anyone can `/afly on` / `off` to control their own paid flight.
 - ⏱️ Charges **per second, only while actually flying** (no flight = no charge). Survival / Adventure only (configurable).
-- 🏠 **Cheap only on your own land** — the low rate applies inside residences *you own*; someone else's residence is charged at the wilderness rate.
+- 🏠 **Cheap only on your own (or co-managed) land** — the low rate applies inside residences *you own*, and optionally residences where you have the Residence `admin` (co-admin) flag (`cost.allow-residence-admin`, enabled by default and toggleable by server admins). Someone else's residence is charged at the wilderness rate.
 - 🛫 **Takeoff notice** — shows whether you're inside a region or in the wild, the region name, and the current rate.
 - 👤 **Owner notification** — flying inside someone's region notifies that region's owner (configurable).
 - 🔔 **Boundary alerts** — crossing into/out of a region (rate change) is announced instantly.
@@ -87,6 +87,7 @@ interval-ticks: 20       # ticks between each charge (20 ticks = 1 second)
 cost:
   wilderness: 5.0        # cost per charge outside any region
   residence: 1.0         # cost per charge inside a region
+  allow-residence-admin: true  # allow Residence co-admins (admin flag) to also get the residence rate
 charged-gamemodes:       # which game modes are charged
   - SURVIVAL
   - ADVENTURE
@@ -136,6 +137,11 @@ Everything lives under `/afly` (sub-commands tab-complete):
 ---
 
 ## 📝 Changelog
+
+### v1.9.0
+- **Residence co-admin rate discount (`cost.allow-residence-admin`, default `true`)**: Players who have the Residence `admin` flag (co-admin permission) on a residence can now also fly at the cheaper residence rate (`cost.residence`). Server admins can disable this in `config.yml` to restrict the discount strictly to residence owners.
+- Added dedicated co-managed residence takeoff, entry, and action bar messages in `lang/en.yml` and `lang/zh_TW.yml`.
+- **Automatic config & language file updates**: Existing `config.yml` and bundled `lang/*.yml` files automatically add newly introduced keys on startup/reload while preserving all custom values.
 
 ### v1.8.0
 - **Minecraft 26.4 support**: Upgraded `paper-api` dependency to `26.4.build.65-alpha` while maintaining `api-version: '26.1'` for full compatibility across Paper 26.1 - 26.4.

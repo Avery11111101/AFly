@@ -19,7 +19,7 @@
 
 - 🎮 **個人開關**：任何玩家可 `/afly on` / `off` 開關自己的付費飛行。
 - ⏱️ 每秒計費，**沒在飛就不扣錢**；只對生存 / 冒險模式收費（可設定）。
-- 🏠 **只有自己的領地才便宜**：低費率只適用於你「擁有」的領地；別人的領地一律以荒野費率計費。
+- 🏠 **自己或共同管理的領地享便宜費率**：低費率適用於你「擁有」的領地，亦支援讓具備 Residence 共同管理權限（`admin` 旗標）的玩家享有領地費率（`cost.allow-residence-admin`，預設開啟，可由服主關閉）；其餘別人的領地一律以荒野費率計費。
 - 🛫 **起飛提示**：顯示身處領地內 / 荒野、領地名稱與目前費率。
 - 👤 在別人領地飛行會**通知該領地擁有者**（可設定）。
 - 🔔 **跨界提醒**：飛行中進出領地、費率變動時即時提示。
@@ -87,6 +87,7 @@ interval-ticks: 20       # 每幾 tick 扣一次（20 tick = 1 秒）
 cost:
   wilderness: 5.0        # 領地外（荒野）每次扣款
   residence: 1.0         # 領地內每次扣款
+  allow-residence-admin: true  # 是否讓具 Residence 共同管理權限（admin 旗標）的玩家也享領地費率
 charged-gamemodes:       # 哪些遊戲模式會被收費
   - SURVIVAL
   - ADVENTURE
@@ -134,6 +135,11 @@ vertical-column-check: false  # 是否啟用垂直投影方柱判定（true = �
 ---
 
 ## 📝 更新日誌
+
+### v1.9.0
+- **Residence 領地共同管理員優惠費率（`cost.allow-residence-admin`，預設 `true`）**：擁有 Residence 領地共同管理權限（`admin` 旗標）的玩家，現在也能享有領地便宜費率（`cost.residence`）；伺服器管理員可於 `config.yml` 隨時關閉此功能。
+- 於 `lang/zh_TW.yml` 與 `lang/en.yml` 新增共同管理領地專屬起飛、跨界與動作列提示訊息。
+- **設定檔與語言檔自動更新**：升級插件後，`config.yml` 與內建 `lang/*.yml` 會自動補齊新版鍵值並保留既有自訂設定。
 
 ### v1.8.0
 - **支援 Minecraft 26.4**：`paper-api` 依賴升級至 `26.4.build.65-alpha`，維持 `api-version: '26.1'` 完整相容 Paper 26.1 - 26.4 全系列。

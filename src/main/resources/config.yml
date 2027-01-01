@@ -14,10 +14,14 @@ interval-ticks: 20
 
 # Cost taken per charge
 cost:
-  # Wilderness, OR someone else's residence (only your own land gets the cheap rate)
+  # Wilderness, OR someone else's residence
   wilderness: 5.0
-  # Inside a residence you OWN
+  # Inside a residence you OWN (or co-manage when allow-residence-admin is true)
   residence: 1.0
+  # Allow players with the Residence "admin" flag (co-admin) to also get the cheaper residence rate.
+  #  true  (default) = co-admins of a residence pay the residence rate.
+  #  false           = only the residence owner gets the residence rate; co-admins pay the wilderness rate.
+  allow-residence-admin: true
 
 # Which game modes are charged while flying (others fly for free)
 charged-gamemodes:

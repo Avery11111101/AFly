@@ -52,6 +52,7 @@ public class AFly extends JavaPlugin implements FlightContext {
     private long intervalTicks;
     private double costWild;
     private double costRes;
+    private boolean allowResidenceAdmin = true;
     private boolean notifyOwner;
     private boolean showBalance;
     private Set<GameMode> chargedModes = EnumSet.noneOf(GameMode.class);
@@ -158,11 +159,18 @@ public class AFly extends JavaPlugin implements FlightContext {
     /** 重新讀取設定與語言檔，並重啟扣款排程。 */
     public void reloadAll() {
         reloadConfig();
+        String language = getConfig().getString("language", "en");
+        if (!Lang.isValidLanguageCode(language)) {
+            getComponentLogger().warn("config.yml 中 language 格式無效：{}，已回退為 en。", language);
+            language = "en";
+        }
+        applyLocalizedConfig(language);
         FileConfiguration c = getConfig();
 
         intervalTicks = Math.max(1L, c.getLong("interval-ticks", 20L));
         costWild = sanitizeCost("cost.wilderness", c.getDouble("cost.wilderness", 5.0), 5.0);
         costRes = sanitizeCost("cost.residence", c.getDouble("cost.residence", 1.0), 1.0);
+        allowResidenceAdmin = c.getBoolean("cost.allow-residence-admin", true);
         notifyOwner = c.getBoolean("notify-owner", true);
         showBalance = c.getBoolean("actionbar-show-balance", true);
 
@@ -196,12 +204,6 @@ public class AFly extends JavaPlugin implements FlightContext {
             chargedModes.add(GameMode.ADVENTURE);
         }
 
-        String language = c.getString("language", "en");
-        if (!Lang.isValidLanguageCode(language)) {
-            getComponentLogger().warn("config.yml 中 language 格式無效：{}，已回退為 en。", language);
-            language = "en";
-        }
-        applyLocalizedConfig(language);
         lang.load(language);
 
         if (scheduledTask != null) {
@@ -245,26 +247,35 @@ public class AFly extends JavaPlugin implements FlightContext {
             }
 
             // 必須使用 contains(key, true) 忽略 JAR 預設值，才能真實偵測磁碟上的 config.yml 是否缺漏新版鍵
-            boolean missingKeys = false;
-            for (String key : template.getKeys(true)) {
-                if (!template.isConfigurationSection(key) && !getConfig().contains(key, true)) {
-                    missingKeys = true;
-                    break;
-                }
-            }
+            boolean missingKeys = hasMissingKeys(getConfig(), template);
             if (language.equals(current) && !missingKeys) return;
 
             // 把使用者目前的設定值套到語言模板上（保留註解、換成該語言，新鍵保留模板預設值）
-            for (String key : getConfig().getKeys(true)) {
-                if (!getConfig().isConfigurationSection(key) && getConfig().isSet(key)) {
-                    template.set(key, getConfig().get(key));
-                }
-            }
+            copyUserValuesToTemplate(getConfig(), template);
             template.save(new File(getDataFolder(), "config.yml"));
             Files.writeString(marker, language, StandardCharsets.UTF_8);
             reloadConfig();
         } catch (Exception e) {
             getComponentLogger().warn("無法切換或升級 config.yml：{}", e.getMessage());
+        }
+    }
+
+    /** 檢查目前磁碟設定是否缺少模板中的任一葉節點鍵（忽略 defaults）。 */
+    static boolean hasMissingKeys(FileConfiguration current, FileConfiguration template) {
+        for (String key : template.getKeys(true)) {
+            if (!template.isConfigurationSection(key) && !current.contains(key, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 將使用者已設定於磁碟的葉節點值複製至語言模板，缺漏鍵則保留模板預設值與註解。 */
+    static void copyUserValuesToTemplate(FileConfiguration current, FileConfiguration template) {
+        for (String key : current.getKeys(true)) {
+            if (!current.isConfigurationSection(key) && current.isSet(key)) {
+                template.set(key, current.get(key));
+            }
         }
     }
 
@@ -479,15 +490,14 @@ public class AFly extends JavaPlugin implements FlightContext {
         return zoneAllowed(inRes);
     }
 
-    /** 計算玩家當前位置的單次飛行費率（自己領地算 costRes，其餘算 costWild）。 */
+    /** 計算玩家當前位置的單次飛行費率（自己領地或具共同管理權限且已開啟優惠時算 costRes，其餘算 costWild）。 */
     public double currentFlightCost(Player p) {
         Object res = residence.getResidence(p.getLocation(), verticalColumnCheck);
         if (res != null) {
-            UUID ownerUUID = residence.ownerUUIDOf(res);
-            boolean own = (ownerUUID != null)
-                    ? ownerUUID.equals(p.getUniqueId())
-                    : p.getName().equalsIgnoreCase(residence.ownerOf(res));
-            if (own) return Math.max(0.0, costRes);
+            if (residence.isOwner(res, p)
+                    || (allowResidenceAdmin && residence.hasAdminPermission(res, p))) {
+                return Math.max(0.0, costRes);
+            }
         }
         return Math.max(0.0, costWild);
     }
@@ -553,6 +563,7 @@ public class AFly extends JavaPlugin implements FlightContext {
     public PlayerData playerData() { return playerData; }
     public double costWild() { return costWild; }
     public double costRes() { return costRes; }
+    public boolean allowResidenceAdmin() { return allowResidenceAdmin; }
     public boolean notifyOwner() { return notifyOwner; }
     public boolean showBalance() { return showBalance; }
     public boolean verticalColumnCheck() { return verticalColumnCheck; }
